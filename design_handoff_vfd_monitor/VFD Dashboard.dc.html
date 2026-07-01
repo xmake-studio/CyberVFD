@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <meta name="design_doc_mode" content="canvas">
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: #0a0d0f; }
+    body {
+      font-family: "SFMono-Regular", ui-monospace, "Cascadia Mono", Menlo, Consolas, monospace;
+      color: #6f8f8a;
+      -webkit-font-smoothing: antialiased;
+    }
+    @keyframes vfdflicker { 0%,100%{opacity:1} 92%{opacity:1} 94%{opacity:.92} 96%{opacity:1} }
+  </style>
+</helmet>
+
+<section id="turn1" style="min-width:100%; padding:40px 44px 80px;">
+  <div style="max-width:1140px; margin:0 auto 30px;">
+    <div style="font-size:11px; letter-spacing:3px; color:#3f5b57; text-transform:uppercase;">Concept · Desktop System Monitor</div>
+    <h1 style="font-family:ui-sans-serif,system-ui,sans-serif; font-size:30px; font-weight:650; letter-spacing:-.5px; color:#d7efe9; margin:8px 0 6px;">VFD Cyberdeck — 253×63 monochrome</h1>
+    <div style="font-size:13px; line-height:1.6; color:#5f827c; max-width:620px;">Three layout concepts on a real 1&nbsp;:&nbsp;1 pixel renderer. Classic cyan VFD, grayscale glow, live-simulated telemetry. Each shown 4× magnified — every physical pixel is visible — with the true 253×63 panel beside it.</div>
+  </div>
+
+  <div style="display:flex; flex-wrap:wrap; gap:34px; align-items:flex-start; justify-content:center;">
+
+    <!-- 1a -->
+    <div id="1a" style="display:flex; flex-direction:column; gap:14px;">
+      <div style="display:flex; align-items:baseline; gap:10px;">
+        <span style="font-family:ui-sans-serif,system-ui,sans-serif; font-size:13px; font-weight:700; letter-spacing:.5px; color:#0a0d0f; background:#4fd8c4; border-radius:4px; padding:2px 9px;">1a</span>
+        <span style="font-size:12px; letter-spacing:2px; text-transform:uppercase; color:#7fb3ab;">Grid — bars &amp; segments</span>
+      </div>
+      <div style="position:relative; width:1012px; height:252px; background:radial-gradient(120% 140% at 50% 0%, #0c1618 0%, #05080a 100%); border:1px solid #17302e; border-radius:8px; padding:14px; box-shadow:0 20px 60px -20px #000, inset 0 0 40px #030607; animation:vfdflicker 7s infinite;">
+        <canvas id="cv-grid" width="253" height="63" style="width:984px; height:224px; image-rendering:pixelated; display:block; filter:drop-shadow(0 0 2px rgba(79,216,196,.9)) drop-shadow(0 0 7px rgba(79,216,196,.35));"></canvas>
+        <div style="position:absolute; inset:14px; background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.28) 0 1px,transparent 1px 4px),repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3.555px); pointer-events:none; border-radius:2px;"></div>
+      </div>
+      <div style="display:flex; align-items:center; gap:12px; padding-left:2px;">
+        <span style="font-size:10px; letter-spacing:2px; color:#40605c; text-transform:uppercase;">Actual size 1:1</span>
+        <canvas id="cv-grid-1x" width="253" height="63" style="width:253px; height:63px; image-rendering:pixelated; background:#05080a; border:1px solid #14282680; filter:drop-shadow(0 0 1px rgba(79,216,196,.8));"></canvas>
+      </div>
+    </div>
+
+    <!-- 1b -->
+    <div id="1b" style="display:flex; flex-direction:column; gap:14px;">
+      <div style="display:flex; align-items:baseline; gap:10px;">
+        <span style="font-family:ui-sans-serif,system-ui,sans-serif; font-size:13px; font-weight:700; letter-spacing:.5px; color:#0a0d0f; background:#4fd8c4; border-radius:4px; padding:2px 9px;">1b</span>
+        <span style="font-size:12px; letter-spacing:2px; text-transform:uppercase; color:#7fb3ab;">Scope — oscilloscope-led</span>
+      </div>
+      <div style="position:relative; width:1012px; height:252px; background:radial-gradient(120% 140% at 50% 0%, #0c1618 0%, #05080a 100%); border:1px solid #17302e; border-radius:8px; padding:14px; box-shadow:0 20px 60px -20px #000, inset 0 0 40px #030607; animation:vfdflicker 8.3s infinite;">
+        <canvas id="cv-scope" width="253" height="63" style="width:984px; height:224px; image-rendering:pixelated; display:block; filter:drop-shadow(0 0 2px rgba(79,216,196,.9)) drop-shadow(0 0 7px rgba(79,216,196,.35));"></canvas>
+        <div style="position:absolute; inset:14px; background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.28) 0 1px,transparent 1px 4px),repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3.555px); pointer-events:none; border-radius:2px;"></div>
+      </div>
+      <div style="display:flex; align-items:center; gap:12px; padding-left:2px;">
+        <span style="font-size:10px; letter-spacing:2px; color:#40605c; text-transform:uppercase;">Actual size 1:1</span>
+        <canvas id="cv-scope-1x" width="253" height="63" style="width:253px; height:63px; image-rendering:pixelated; background:#05080a; border:1px solid #14282680; filter:drop-shadow(0 0 1px rgba(79,216,196,.8));"></canvas>
+      </div>
+    </div>
+
+    <!-- 1c -->
+    <div id="1c" style="display:flex; flex-direction:column; gap:14px;">
+      <div style="display:flex; align-items:baseline; gap:10px;">
+        <span style="font-family:ui-sans-serif,system-ui,sans-serif; font-size:13px; font-weight:700; letter-spacing:.5px; color:#0a0d0f; background:#4fd8c4; border-radius:4px; padding:2px 9px;">1c</span>
+        <span style="font-size:12px; letter-spacing:2px; text-transform:uppercase; color:#7fb3ab;">Seg — instrument panel</span>
+      </div>
+      <div style="position:relative; width:1012px; height:252px; background:radial-gradient(120% 140% at 50% 0%, #0c1618 0%, #05080a 100%); border:1px solid #17302e; border-radius:8px; padding:14px; box-shadow:0 20px 60px -20px #000, inset 0 0 40px #030607; animation:vfdflicker 6.1s infinite;">
+        <canvas id="cv-seg" width="253" height="63" style="width:984px; height:224px; image-rendering:pixelated; display:block; filter:drop-shadow(0 0 2px rgba(79,216,196,.9)) drop-shadow(0 0 7px rgba(79,216,196,.35));"></canvas>
+        <div style="position:absolute; inset:14px; background-image:repeating-linear-gradient(90deg,rgba(0,0,0,.28) 0 1px,transparent 1px 4px),repeating-linear-gradient(0deg,rgba(0,0,0,.28) 0 1px,transparent 1px 3.555px); pointer-events:none; border-radius:2px;"></div>
+      </div>
+      <div style="display:flex; align-items:center; gap:12px; padding-left:2px;">
+        <span style="font-size:10px; letter-spacing:2px; color:#40605c; text-transform:uppercase;">Actual size 1:1</span>
+        <canvas id="cv-seg-1x" width="253" height="63" style="width:253px; height:63px; image-rendering:pixelated; background:#05080a; border:1px solid #14282680; filter:drop-shadow(0 0 1px rgba(79,216,196,.8));"></canvas>
+      </div>
+    </div>
+
+  </div>
+</section>
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  componentDidMount() {
+    this.buildFont();
+    this.initData();
+    this.last = performance.now();
+    this.acc = 0; this.slowAcc = 0;
+    const loop = (t) => {
+      const dt = t - this.last; this.last = t;
+      this.acc += dt; this.slowAcc += dt;
+      if (this.acc >= 100) { this.pushHistory(); this.acc = 0; }
+      if (this.slowAcc >= 550) { this.stepData(); this.slowAcc = 0; }
+      this.paint(t);
+      this._raf = requestAnimationFrame(loop);
+    };
+    this._raf = requestAnimationFrame(loop);
+  }
+  componentWillUnmount(){ cancelAnimationFrame(this._raf); }
+
+  /* ---------------- data ---------------- */
+  initData() {
+    const rnd = (a,b)=>a+Math.random()*(b-a);
+    this.d = {
+      threads: Array.from({length:16},()=>rnd(.05,.6)),
+      temp: 54, freqAvg: 3.4, freqMax: 4.8, cpuW: 28,
+      ramUsed: 18.4, ramTotal: 32, swap: 1.2,
+      gpu: .34, vramUsed: 4.1, vramTotal: 12,
+      netDown: 240, netUp: 55,
+      dRead: 120, dWrite: 40,
+      battW: 42, battPct: 76,
+    };
+    const H = 200;
+    this.hist = {
+      cpu: new Array(H).fill(.3), gpu: new Array(H).fill(.3),
+      netDown: new Array(H).fill(.2), netUp: new Array(H).fill(.1),
+      dRead: new Array(H).fill(.15), dWrite: new Array(H).fill(.05),
+      temp: new Array(H).fill(.5),
+    };
+  }
+  stepData() {
+    const d = this.d, rw=(v,mn,mx,s)=>Math.max(mn,Math.min(mx,v+(Math.random()-.5)*s));
+    for (let i=0;i<16;i++) d.threads[i] = Math.max(.02, Math.min(1, d.threads[i]+(Math.random()-.48)*.35));
+    const cpu = d.threads.reduce((a,b)=>a+b,0)/16;
+    d.temp = rw(d.temp, 38, 92, 3 + cpu*4);
+    d.freqAvg = rw(d.freqAvg, 1.2, 4.9, .25);
+    d.freqMax = Math.min(5.1, d.freqAvg + rw(0.6,.3,1.4,.15));
+    d.cpuW = rw(15 + cpu*70, 12, 95, 6);
+    d.ramUsed = rw(d.ramUsed, 6, 31, .6);
+    d.swap = rw(d.swap, 0, 6, .3);
+    d.gpu = rw(d.gpu, .02, 1, .18);
+    d.vramUsed = rw(d.vramUsed, 1.2, 11.6, .5);
+    d.netDown = rw(d.netDown, 0, 950, 180);
+    d.netUp = rw(d.netUp, 0, 400, 80);
+    d.dRead = rw(d.dRead, 0, 550, 120);
+    d.dWrite = rw(d.dWrite, 0, 480, 100);
+    d.battW = rw(d.battW, -65, 65, 8);
+    d.battPct = rw(d.battPct, 0, 100, .4);
+  }
+  pushHistory() {
+    const d=this.d, h=this.hist, cpu=d.threads.reduce((a,b)=>a+b,0)/16;
+    const push=(arr,v)=>{arr.push(v); if(arr.length>200)arr.shift();};
+    push(h.cpu,cpu); push(h.gpu,d.gpu);
+    push(h.netDown, Math.min(1,d.netDown/950)); push(h.netUp, Math.min(1,d.netUp/400));
+    push(h.dRead, Math.min(1,d.dRead/550)); push(h.dWrite, Math.min(1,d.dWrite/480));
+    push(h.temp, (d.temp-30)/65);
+  }
+
+  /* ---------------- color ---------------- */
+  col(level){ // cyan VFD grayscale
+    const l=Math.max(0,Math.min(1,level));
+    const r=Math.round(70*l+8*l), g=Math.round(255*l), b=Math.round(224*l);
+    return `rgb(${r},${g},${b})`;
+  }
+
+  /* ---------------- font ---------------- */
+  buildFont(){
+    const F={
+      '0':['###','#.#','#.#','#.#','###'],'1':['.#.','##.','.#.','.#.','###'],
+      '2':['##.','..#','.#.','#..','###'],'3':['###','..#','.##','..#','###'],
+      '4':['#.#','#.#','###','..#','..#'],'5':['###','#..','##.','..#','##.'],
+      '6':['.##','#..','##.','#.#','.#.'],'7':['###','..#','.#.','.#.','.#.'],
+      '8':['.#.','#.#','.#.','#.#','.#.'],'9':['.#.','#.#','.##','..#','##.'],
+      'A':['.#.','#.#','###','#.#','#.#'],'B':['##.','#.#','##.','#.#','##.'],
+      'C':['.##','#..','#..','#..','.##'],'D':['##.','#.#','#.#','#.#','##.'],
+      'E':['###','#..','##.','#..','###'],'F':['###','#..','##.','#..','#..'],
+      'G':['.##','#..','#.#','#.#','.##'],'H':['#.#','#.#','###','#.#','#.#'],
+      'I':['###','.#.','.#.','.#.','###'],'J':['..#','..#','..#','#.#','.#.'],
+      'K':['#.#','#.#','##.','#.#','#.#'],'L':['#..','#..','#..','#..','###'],
+      'M':['#.#','###','###','#.#','#.#'],'N':['#.#','##.','###','.##','#.#'],
+      'O':['.#.','#.#','#.#','#.#','.#.'],'P':['##.','#.#','##.','#..','#..'],
+      'Q':['.#.','#.#','#.#','##.','.##'],'R':['##.','#.#','##.','#.#','#.#'],
+      'S':['.##','#..','.#.','..#','##.'],'T':['###','.#.','.#.','.#.','.#.'],
+      'U':['#.#','#.#','#.#','#.#','.##'],'V':['#.#','#.#','#.#','.#.','.#.'],
+      'W':['#.#','#.#','###','###','#.#'],'X':['#.#','#.#','.#.','#.#','#.#'],
+      'Y':['#.#','#.#','.#.','.#.','.#.'],'Z':['###','..#','.#.','#..','###'],
+      ' ':['...','...','...','...','...'],':':['...','.#.','...','.#.','...'],
+      '.':['...','...','...','...','.#.'],'/':['..#','..#','.#.','#..','#..'],
+      '%':['#.#','..#','.#.','#..','#.#'],'-':['...','...','###','...','...'],
+      '+':['...','.#.','###','.#.','...'],'*':['...','#.#','.#.','#.#','...'],
+      '°':['.#.','#.#','.#.','...','...'],'[':['.##','.#.','.#.','.#.','.##'],
+      ']':['##.','.#.','.#.','.#.','##.'],'↑':['.#.','###','#.#','.#.','.#.'],
+      '↓':['.#.','.#.','#.#','###','.#.'],'>':['#..','.#.','..#','.#.','#..'],
+      '(':['..#','.#.','.#.','.#.','..#'],')':['#..','.#.','.#.','.#.','#..'],
+      '~':['...','.#.','#.#','#..','...'],
+    };
+    this.F=F;
+  }
+  setPx(cx,x,y,l){ if(l<=0.02)return; cx.fillStyle=this.col(l); cx.fillRect(x|0,y|0,1,1); }
+  text(cx,str,x,y,l,sc=1,sp=1){
+    let cur=x; str=(''+str).toUpperCase();
+    for(const ch of str){ const g=this.F[ch]||this.F[' '];
+      for(let r=0;r<5;r++)for(let c=0;c<3;c++) if(g[r][c]==='#')
+        { cx.fillStyle=this.col(l); cx.fillRect((cur+c*sc)|0,(y+r*sc)|0,sc,sc); }
+      cur += 3*sc + sp*sc;
+    }
+    return cur;
+  }
+  textW(str,sc=1,sp=1){ return (''+str).length*(3*sc+sp*sc); }
+  rtext(cx,str,xr,y,l,sc=1,sp=1){ this.text(cx,str,xr-this.textW(str,sc,sp)+sp*sc,y,l,sc,sp); }
+
+  /* 7-seg digit */
+  seg(cx,x,y,w,h,ch,l){
+    const t=1, mid=Math.floor((h-t)/2), dim=0.09;
+    const map={'0':'abcdef','1':'bc','2':'abged','3':'abgcd','4':'fgbc','5':'afgcd','6':'afgecd','7':'abc','8':'abcdefg','9':'abcfgd','-':'g',' ':'','.':''};
+    const on=map[ch]||'';
+    const S=(k,rx,ry,rw,rh)=>{ const lv=on.includes(k)?l:dim; cx.fillStyle=this.col(lv); cx.fillRect(x+rx,y+ry,rw,rh); };
+    S('a',t,0,w-2*t,t);
+    S('g',t,mid,w-2*t,t);
+    S('d',t,h-t,w-2*t,t);
+    S('f',0,t,t,mid-t);
+    S('b',w-t,t,t,mid-t);
+    S('e',0,mid+t,t,h-mid-2*t);
+    S('c',w-t,mid+t,t,h-mid-2*t);
+    if(ch==='.') { cx.fillStyle=this.col(l); cx.fillRect(x+w+1,y+h-t,t,t); }
+  }
+  segStr(cx,str,x,y,w,h,l,gap=2){ let cx0=x; for(const ch of (''+str)){ if(ch==='.'){ cx.fillStyle=this.col(l); cx.fillRect(cx0,y+h-1,1,1); cx0+=2; continue; } this.seg(cx,cx0,y,w,h,ch,l); cx0+=w+gap; } return cx0; }
+
+  /* segmented horizontal bar */
+  hbar(cx,x,y,w,h,val,l){
+    const n=Math.floor(w/2), lit=Math.round(val*n);
+    for(let i=0;i<n;i++){ const on=i<lit; const lv=on?(0.5+val*0.5):0.12;
+      cx.fillStyle=this.col(lv); cx.fillRect(x+i*2,y,1,h); }
+  }
+  vbar(cx,x,y,w,h,val,l){
+    const n=Math.floor(h/2), lit=Math.round(val*n);
+    for(let i=0;i<n;i++){ const on=i>=(n-lit); const lv=on?(0.5+val*0.5):0.12;
+      cx.fillStyle=this.col(lv); cx.fillRect(x,y+i*2,w,1); }
+  }
+  frame(cx,x,y,w,h,l){ cx.fillStyle=this.col(l);
+    cx.fillRect(x,y,w,1); cx.fillRect(x,y+h-1,w,1); cx.fillRect(x,y,1,h); cx.fillRect(x+w-1,y,1,h); }
+  hline(cx,x,y,w,l){ cx.fillStyle=this.col(l); cx.fillRect(x,y,w,1); }
+  vline(cx,x,y,h,l){ cx.fillStyle=this.col(l); cx.fillRect(x,y,1,h); }
+
+  /* oscilloscope */
+  scope(cx,arr,x,y,w,h,l,fill){
+    const n=arr.length;
+    for(let i=0;i<w;i++){
+      const idx=n-w+i; if(idx<0)continue;
+      const v=arr[idx]; const py=y+h-1-Math.round(v*(h-1));
+      if(fill){ for(let yy=py;yy<y+h;yy++){ cx.fillStyle=this.col(0.14); cx.fillRect(x+i,yy,1,1);} }
+      cx.fillStyle=this.col(l); cx.fillRect(x+i,py,1,1);
+      if(i>0){ const pv=arr[idx-1]; const ppy=y+h-1-Math.round(pv*(h-1));
+        const a=Math.min(py,ppy),b=Math.max(py,ppy); for(let yy=a;yy<=b;yy++){cx.fillStyle=this.col(l*0.8);cx.fillRect(x+i,yy,1,1);} }
+    }
+  }
+  threadGrid(cx,x,y,cell,gap){ // 4x4
+    for(let i=0;i<16;i++){ const r=Math.floor(i/4),c=i%4;
+      const gx=x+c*(cell+gap), gy=y+r*(cell+gap), v=this.d.threads[i];
+      this.frame(cx,gx,gy,cell,cell,0.3);
+      const inW=cell-2; const lv=0.25+v*0.75;
+      cx.fillStyle=this.col(lv); cx.fillRect(gx+1,gy+1,inW,inW);
+    }
+  }
+
+  fmtTime(){ const n=new Date(); const p=x=>(''+x).padStart(2,'0'); return p(n.getHours())+':'+p(n.getMinutes())+':'+p(n.getSeconds()); }
+  fmtDate(){ const n=new Date(); const days=['SUN','MON','TUE','WED','THU','FRI','SAT']; const p=x=>(''+x).padStart(2,'0'); return days[n.getDay()]+' '+p(n.getDate())+'/'+p(n.getMonth()+1); }
+  fmtRate(kb){ if(kb>=1000)return (kb/1000).toFixed(1)+'M'; return Math.round(kb)+'K'; }
+
+  /* ================= VARIANT 1a : GRID ================= */
+  renderGrid(cx){
+    cx.clearRect(0,0,253,63);
+    const d=this.d, cpu=d.threads.reduce((a,b)=>a+b,0)/16;
+    // header
+    this.text(cx,this.fmtTime(),2,1,1,2,1);            // big clock 2x
+    this.rtext(cx,this.fmtDate(),251,2,0.85,1,1);
+    this.text(cx,(d.battW>=0?'+':'-')+Math.abs(Math.round(d.battW))+'W',188,9,0.9,1,1);
+    this.hline(cx,0,13,253,0.3);
+    // column dividers
+    this.vline(cx,92,15,48,0.22); this.vline(cx,170,15,48,0.22);
+
+    // --- CPU column (x0..91) ---
+    this.text(cx,'CPU',2,16,0.9); this.rtext(cx,Math.round(cpu*100)+'%',66,16,1);
+    this.hbar(cx,2,23,64,3,cpu,1);
+    this.text(cx,'TMP',2,29,0.7); this.text(cx,Math.round(d.temp)+'°C',24,29,1);
+    this.text(cx,'PWR',2,36,0.7); this.text(cx,Math.round(d.cpuW)+'W',24,36,0.95);
+    this.text(cx,'CLK',2,43,0.7); this.text(cx,d.freqAvg.toFixed(1)+'/'+d.freqMax.toFixed(1),24,43,0.95);
+    this.text(cx,'THREADS',2,51,0.6);
+    this.threadGrid(cx,52,29,7,2); // 4x4 grid right side of cpu col -> x52..? 4*7+3*2=34 ->52..86
+
+    // --- MEM/GPU column (x93..169) ---
+    let mx=95;
+    this.text(cx,'RAM',mx,16,0.9); this.rtext(cx,d.ramUsed.toFixed(1)+'/'+d.ramTotal,168,16,0.9);
+    this.hbar(cx,mx,23,72,3,d.ramUsed/d.ramTotal,1);
+    this.text(cx,'SWP',mx,29,0.7); this.text(cx,d.swap.toFixed(1)+'G',mx+22,29,0.9);
+    this.text(cx,'FRE',mx+40,29,0.7); this.text(cx,(d.ramTotal-d.ramUsed).toFixed(1)+'G',mx+62,29,0.9);
+    this.hline(cx,mx,36,72,0.22);
+    this.text(cx,'GPU',mx,39,0.9); this.rtext(cx,Math.round(d.gpu*100)+'%',168,39,0.9);
+    this.hbar(cx,mx,46,72,3,d.gpu,1);
+    this.text(cx,'VRAM',mx,52,0.7); this.rtext(cx,d.vramUsed.toFixed(1)+'/'+d.vramTotal+'G',168,52,0.9);
+
+    // --- NET/DISK column (x171..252) ---
+    let nx=173;
+    this.text(cx,'↓'+this.fmtRate(d.netDown)+'B',nx,15,1);
+    this.scope(cx,this.hist.netDown,210,14,41,6,1,true);
+    this.text(cx,'↑'+this.fmtRate(d.netUp)+'B',nx,22,0.85);
+    this.scope(cx,this.hist.netUp,210,23,41,5,0.7,false);
+    this.hline(cx,nx,30,80,0.2);
+    this.text(cx,'R'+this.fmtRate(d.dRead)+'B',nx,33,1);
+    this.scope(cx,this.hist.dRead,210,32,41,6,1,true);
+    this.text(cx,'W'+this.fmtRate(d.dWrite)+'B',nx,40,0.85);
+    this.scope(cx,this.hist.dWrite,210,41,41,5,0.7,false);
+    this.hline(cx,nx,48,80,0.2);
+    this.text(cx,'BAT',nx,52,0.7); this.rtext(cx,Math.round(d.battPct)+'%',251,52,0.95);
+  }
+
+  /* ================= VARIANT 1b : SCOPE ================= */
+  renderScope(cx){
+    cx.clearRect(0,0,253,63);
+    const d=this.d, cpu=d.threads.reduce((a,b)=>a+b,0)/16;
+    // header row
+    this.text(cx,this.fmtTime(),2,1,1,1,1);
+    this.text(cx,this.fmtDate(),50,1,0.8);
+    this.rtext(cx,(d.battW>=0?'+':'-')+Math.abs(Math.round(d.battW))+'W '+Math.round(d.battPct)+'%',251,1,0.9);
+    this.hline(cx,0,8,253,0.25);
+
+    // big CPU scope (left, dominant)
+    this.text(cx,'CPU',2,11,0.9); this.text(cx,Math.round(cpu*100)+'%',22,11,1);
+    this.text(cx,Math.round(d.temp)+'°',48,11,0.85); this.text(cx,Math.round(d.cpuW)+'W',66,11,0.85);
+    this.frame(cx,2,18,120,22,0.28);
+    this.scope(cx,this.hist.cpu,3,19,118,20,1,true);
+    // GPU scope
+    this.text(cx,'GPU',2,43,0.9); this.text(cx,Math.round(d.gpu*100)+'%',22,43,1);
+    this.text(cx,'VRAM '+d.vramUsed.toFixed(1)+'/'+d.vramTotal,44,43,0.8);
+    this.frame(cx,2,50,120,12,0.28);
+    this.scope(cx,this.hist.gpu,3,51,118,10,1,true);
+
+    // right side stack
+    let rx=128; this.vline(cx,125,10,52,0.2);
+    // thread grid label
+    this.text(cx,'16T',rx,11,0.7); this.text(cx,'CLK '+d.freqAvg.toFixed(1),rx+22,11,0.7);
+    this.threadGrid(cx,rx,18,5,1); // 4*5+3=23 -> rx..rx+22
+    // freq/ram to the right of grid
+    let sx=rx+30;
+    this.text(cx,'RAM',sx,18,0.8); this.rtext(cx,d.ramUsed.toFixed(0)+'/'+d.ramTotal,251,18,0.85);
+    this.hbar(cx,sx,24,251-sx,3,d.ramUsed/d.ramTotal,1);
+    this.text(cx,'SWP '+d.swap.toFixed(1),sx,29,0.65);
+    // net + disk mini scopes bottom-right
+    this.hline(cx,rx,42,251-rx,0.2);
+    this.text(cx,'↓'+this.fmtRate(d.netDown),rx,45,0.9);
+    this.text(cx,'↑'+this.fmtRate(d.netUp),rx+52,45,0.75);
+    this.scope(cx,this.hist.netDown,rx,52,60,10,1,false);
+    this.scope(cx,this.hist.netUp,rx,52,60,10,0.5,false);
+    this.text(cx,'R'+this.fmtRate(d.dRead),rx+66,45,0.9);
+    this.text(cx,'W'+this.fmtRate(d.dWrite),rx+66,52,0.75);
+  }
+
+  /* ================= VARIANT 1c : SEG ================= */
+  renderSeg(cx){
+    cx.clearRect(0,0,253,63);
+    const d=this.d, cpu=d.threads.reduce((a,b)=>a+b,0)/16;
+    // big 7-seg clock : HH  MM  with colon dots
+    const tm=this.fmtTime(); const hh=tm.slice(0,2), mm=tm.slice(3,5);
+    this.segStr(cx,hh,2,1,9,15,1,2);            // 2 digits, 9w each -> 2..24
+    cx.fillStyle=this.col(1); cx.fillRect(26,5,1,1); cx.fillRect(26,11,1,1);
+    this.segStr(cx,mm,30,1,9,15,1,2);           // 30..52
+    this.text(cx,':'+tm.slice(6),56,10,0.75);   // seconds small
+    this.rtext(cx,this.fmtDate(),251,2,0.85);
+    this.text(cx,'BAT '+(d.battW>=0?'+':'-')+Math.abs(Math.round(d.battW))+'W '+Math.round(d.battPct)+'%',150,11,0.8);
+    this.hline(cx,0,18,253,0.3);
+
+    // --- left: CPU big temp seg + gauges (x0..65) ---
+    this.text(cx,'CPU',2,21,0.7); this.text(cx,Math.round(cpu*100)+'%',24,21,1);
+    this.segStr(cx,Math.round(d.temp),2,28,11,17,1,3); // temp big
+    this.text(cx,'°C',50,38,0.9);
+    this.text(cx,'PWR '+Math.round(d.cpuW)+'W',2,49,0.75);
+    this.text(cx,'CLK '+d.freqAvg.toFixed(1)+'-'+d.freqMax.toFixed(1),2,56,0.7);
+
+    // --- vertical thread meters (x67..132) ---
+    let tx=70; this.vline(cx,66,20,42,0.2);
+    this.text(cx,'16 THREADS',tx,21,0.6);
+    for(let i=0;i<16;i++){ this.vbar(cx,tx+i*4,28,3,34,this.d.threads[i],1); }
+
+    // --- right column: RAM / GPU / NET / DISK (x137..252) ---
+    let rx=140; this.vline(cx,136,20,42,0.2);
+    this.text(cx,'RAM',rx,21,0.8); this.rtext(cx,d.ramUsed.toFixed(1)+'/'+d.ramTotal+'G',251,21,0.85);
+    this.hbar(cx,rx,27,111,3,d.ramUsed/d.ramTotal,1);
+    this.text(cx,'FRE'+(d.ramTotal-d.ramUsed).toFixed(1),rx,32,0.6); this.text(cx,'SWP'+d.swap.toFixed(1),rx+58,32,0.6);
+    this.text(cx,'GPU',rx,39,0.8); this.text(cx,Math.round(d.gpu*100)+'%',rx+22,39,0.9);
+    this.rtext(cx,'VR'+d.vramUsed.toFixed(1)+'/'+d.vramTotal,251,39,0.8);
+    this.hbar(cx,rx,45,111,3,d.gpu,1);
+    this.hline(cx,rx,50,111,0.2);
+    this.text(cx,'↓'+this.fmtRate(d.netDown)+' ↑'+this.fmtRate(d.netUp),rx,52,0.85);
+    this.text(cx,'R'+this.fmtRate(d.dRead)+' W'+this.fmtRate(d.dWrite),rx,58,0.85);
+  }
+
+  paint(t){
+    const draw=(id,fn)=>{ const el=document.getElementById(id); if(!el)return; const cx=el.getContext('2d'); cx.imageSmoothingEnabled=false; fn.call(this,cx); };
+    draw('cv-grid',this.renderGrid); draw('cv-grid-1x',this.renderGrid);
+    draw('cv-scope',this.renderScope); draw('cv-scope-1x',this.renderScope);
+    draw('cv-seg',this.renderSeg); draw('cv-seg-1x',this.renderSeg);
+  }
+  renderVals(){ return {}; }
+}
+</script>
+</body>
+</html>
