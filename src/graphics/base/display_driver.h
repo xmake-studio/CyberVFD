@@ -95,6 +95,13 @@ public:
     // u8g2 sketch used U8G2_R2). Defaults to true to match that mounting.
     void setRotate180(bool on) { rotate180_ = on; }
 
+    // Global hardware brightness via the panel's dimming register (0xA0). 0 = dimmest,
+    // 255 = full. Applied by the sender task in the vsync gap (SPI-bus safe); the call
+    // itself is non-blocking. This is a single global dim, not per-plane weighting, so
+    // the panel's concave dimming curve is not a problem here.
+    void setDimming(uint8_t level) { dimValue_ = level; dimPending_ = true; }
+    uint8_t getDimming() const { return dimValue_; }
+
 private:
     DisplayDriver() = default;
     ~DisplayDriver() = default;
@@ -133,6 +140,11 @@ private:
 
     uint8_t subframes_ = VFD_GRAY_LEVELS - 1;  // PWM sub-frames per cycle; levels = subframes_+1
     bool rotate180_ = true;
+
+    // Runtime dimming (0xA0). setDimming() flags a pending value; the sender task
+    // issues the command in the bus-idle vsync gap. Init sets the register to max.
+    volatile uint8_t dimValue_ = 0xFF;
+    volatile bool dimPending_ = false;
 
     uint8_t* pattern_ = nullptr;      // [subframe * (subframes_+1) + level] -> 0/1 (Bresenham spread)
     uint8_t* levelFrame_ = nullptr;   // per-pixel dithered level 0..subframes_ (recomputed per cycle)

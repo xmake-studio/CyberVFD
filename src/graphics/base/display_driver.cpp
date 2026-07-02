@@ -313,6 +313,17 @@ void DisplayDriver::senderTask() {
         // SPI bus is idle here and a blocking transmit is conflict-free.
         if (primed) flipTo(showOff);
 
+        // Apply a pending brightness change here, in the same bus-idle gap as the
+        // flip (blocking 3-byte command, completes before we queue the frame DMA).
+        if (dimPending_) {
+            uint8_t dim[3] = { 0xA0, dimValue_, dimValue_ };
+            spi_transaction_t dt = {};
+            dt.length = 3 * 8;
+            dt.tx_buffer = dim;
+            spi_device_transmit(spi_, &dt);
+            dimPending_ = false;
+        }
+
         // Stream the already-packed sub-frame to its (hidden) page asynchronously.
         tr.tx_buffer = toSend;
         spi_device_queue_trans(spi_, &tr, portMAX_DELAY);

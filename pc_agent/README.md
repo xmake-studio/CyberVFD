@@ -1,10 +1,24 @@
 # CyberVFD PC Agent
 
-Lightweight Windows background agent that collects system metrics and streams them
-to the ESP32-C3 / GP1247AI VFD over USB serial. It auto-discovers the device across
-all COM ports (handshake-based), and reconnects automatically on unplug/replug.
+Lightweight Windows **system-tray** agent that collects system metrics and streams
+them to the ESP32-C3 / GP1247AI VFD over USB serial. It auto-discovers the device
+across all COM ports (handshake-based) and reconnects automatically on unplug/replug.
 
 Tuned for a Ryzen 7840HS + Radeon 780M laptop, but works on any Windows PC.
+
+## Tray menu
+
+Right-click the tray icon:
+
+- **Status line** — port + live CPU/GPU summary, or "searching…".
+- **Device on/off** — cut the whole panel (HV + backlight) or bring it back.
+- **Backlight** — toggle the LED backlight relay.
+- **Brightness** — 10 / 25 / 50 / 75 / 100 % (hardware dimming, panel register 0xA0).
+- **Port** — Auto-detect, or pick a specific COM port manually.
+- **Open settings folder** / **Quit**.
+
+Settings persist in `%APPDATA%\CyberVFD\settings.json` and are re-sent to the device
+on every (re)connect, so the panel always matches the menu.
 
 ## What it sends (1 Hz)
 
@@ -54,8 +68,9 @@ install.bat        :: (double-click) register hidden elevated auto-start task
 uninstall.bat      :: (double-click) remove the task + stop the agent
 ```
 
-Dev run from an **elevated** terminal: `dotnet run -c Release`.
-Flags: `--quiet` / `-q` suppresses console logging.
+Dev run from an **elevated** terminal: `dotnet run -c Release` (starts the tray icon).
+The app is windowless — control it from the tray. `--dump` opens a console for the
+sensor dump.
 
 ## Auto-start at logon (recommended)
 
@@ -80,6 +95,14 @@ D|HH:mm|DAY dd/MM|temp|freqAvg|freqMax|cpuW|ramUsed|ramTotal|swap|gpu|gpuTemp|vr
 - `gpu` and each `tN` thread load are `0..1`; loads/temps are decimals; rates are KB/s.
 - Parsed firmware-side in `src/graphics/renderers/vfd_monitor_renderer.h`
   (`applyPacket`); received in `src/serial_ingest.h`.
+
+Control commands (tray menu → device):
+
+```
+C|PWR|0|1     device master power (0 = force HV + backlight off)
+C|BL|0|1      LED backlight on/off
+C|BR|0..255   panel brightness (hardware dimming register)
+```
 
 When no frame arrives for 5 s the firmware powers the panel down (HV DC-DC off,
 LED relay off) to save energy, and powers back up when the stream resumes.

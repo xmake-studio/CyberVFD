@@ -10,19 +10,22 @@
 #include "graphics/renderers/vfd_monitor_renderer.h"
 #include "render_defines.h"
 #include "serial_ingest.h"
+#include "device_control.h"
 #include "logo.h"
 
 static std::shared_ptr<VfdMonitorRenderer> g_monitor;
 static SerialIngest g_ingest;
+static DeviceControl g_ctrl;
 
-// Panel power. On = HV/filament DC-DC enabled (GPIO0 high) + LED backlight relay
-// energized. Off = everything cut for power-saving while there's no PC link.
-// The LED relay is ACTIVE-LOW: LOW = backlight on, HIGH = off.
-static void setPanelPower(bool on) {
-    digitalWrite(0, on ? HIGH : LOW);            // HV/filament DC-DC (active high)
-    digitalWrite(20, on ? LOW : HIGH);           // LED relay (active low)
-    digitalWrite(21, on ? LOW : HIGH);
-    digitalWrite(10, on ? LOW : HIGH);
+// Apply panel power to the hardware. HV/filament DC-DC (GPIO0) is active-high; the
+// LED backlight relay (GPIO20/21/10) is active-LOW. The backlight only lights when
+// the panel is on AND the user has it enabled.
+static void setPanelPower(bool on, bool backlight) {
+    digitalWrite(0, on ? HIGH : LOW);
+    bool led = on && backlight;
+    digitalWrite(20, led ? LOW : HIGH);
+    digitalWrite(21, led ? LOW : HIGH);
+    digitalWrite(10, led ? LOW : HIGH);
 }
 
 // ---------------------------------------------------------------------------
@@ -83,16 +86,21 @@ void setup() {
 void loop() {
     RendererManager& rm = RendererManager::getInstance();
 
-    // Drain any incoming metrics/handshake from the PC agent (non-blocking).
-    if (g_monitor) g_ingest.pump(*g_monitor);
+    // Drain any incoming metrics/handshake/control from the PC agent (non-blocking).
+    if (g_monitor) g_ingest.pump(*g_monitor, g_ctrl);
 
-    // Power the panel only while live data is flowing. No PC link -> panel off.
+    // Panel is on when live data is flowing AND the user hasn't forced it off.
+    // (setPanelPower's digitalWrites are idempotent, so re-applying each loop is
+    //  cheap and keeps the backlight state in sync with g_ctrl.)
     bool live = g_monitor && g_monitor->isLive();
+    bool wantOn = live && g_ctrl.masterOn;
+    setPanelPower(wantOn, g_ctrl.backlight);
+
     static bool powered = true;  // panel is on after the boot splash
-    if (live != powered) {
-        setPanelPower(live);
-        powered = live;
-        Serial.println(live ? "[link] up -> panel ON" : "[link] idle -> panel OFF");
+    if (wantOn != powered) {
+        powered = wantOn;
+        if (wantOn) g_ctrl.setBrightness(g_ctrl.brightness); // re-assert dim after power-on
+        Serial.println(wantOn ? "[panel] ON" : "[panel] OFF");
     }
 
     if (powered) {

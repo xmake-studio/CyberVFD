@@ -27,6 +27,12 @@ public sealed class SerialLink : IDisposable
         return false;
     }
 
+    /// <summary>Handshake a single named port (used in manual-port mode).</summary>
+    public bool TryConnectTo(string name) => Probe1(name);
+
+    /// <summary>Close the current link (e.g. when the user changes the port setting).</summary>
+    public void Disconnect() => Drop();
+
     private bool Probe1(string name)
     {
         SerialPort? sp = null;
