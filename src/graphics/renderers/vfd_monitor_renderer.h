@@ -183,15 +183,12 @@ private:
         fillRect(buf, x, y, 1, h, level);
         fillRect(buf, x + w - 1, y, 1, h, level);
     }
-    // Segmented meter: lit ticks at full brightness, unlit track at 0.12 (fixed --
-    // the reference no longer scales lit brightness by `val`).
+    // Solid meter: a dim full-width track (0.12) with a solid full-brightness fill
+    // over the lit portion. Solid fill reads more clearly than vertical ticks.
     static void hbar(uint8_t* buf, int x, int y, int w, int h, float val) {
-        int n = w / 2;
-        int lit = (int)roundf(val * n);
-        for (int i = 0; i < n; i++) {
-            bool on = i < lit;
-            fillRect(buf, x + i * 2, y, 1, h, on ? 1.0f : 0.12f);
-        }
+        int lit = (int)roundf(constrain(val, 0.0f, 1.0f) * w);
+        fillRect(buf, x, y, w, h, 0.12f);
+        if (lit > 0) fillRect(buf, x, y, lit, h, 1.0f);
     }
     static void scope(uint8_t* buf, const float* arr, int n, int x, int y, int w, int h, float level, bool fill) {
         // Auto-range: normalize to the largest value in the visible window so the
@@ -413,12 +410,12 @@ private:
 
         // --- RAM/GPU column (x174..252), rightmost -- grouped RAM+SWAP / GPU+VRAM ---
         int mx = 174;
-        text(buf, "RAM " + String(d.ramUsed, 1) + "/" + String((int)roundf(d.ramTotal)) + "G", mx, 14, 1.0f);
+        text(buf, "RAM " + String(d.ramUsed, 1) + " / " + String((int)roundf(d.ramTotal)) + "G", mx, 14, 1.0f);
         hbar(buf, mx, 23, 78, 3, sRamRatio_);
         text(buf, "SWAP " + String(d.swap, 1) + "G", mx, 28, 1.0f);
         text(buf, "GPU " + String((int)roundf(d.gpu * 100)) + "%", mx, 40, 1.0f);
         rtext(buf, String((int)roundf(d.gpuTemp)) + "\x03" "C", 252, 40, 1.0f); // GPU temp, right edge
         hbar(buf, mx, 49, 78, 3, sGpu_);
-        text(buf, "VRAM " + String(d.vramUsed, 1) + "/" + String((int)roundf(d.vramTotal)) + "G", mx, 54, 1.0f);
+        text(buf, "VRAM " + String(d.vramUsed, 1) + " / " + String((int)roundf(d.vramTotal)) + "G", mx, 54, 1.0f);
     }
 };
