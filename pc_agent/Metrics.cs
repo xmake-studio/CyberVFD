@@ -14,6 +14,7 @@ public sealed class Snapshot
     public float RamUsed, RamTotal, Swap;   // GB
     public float Gpu;                       // GPU load 0..1
     public float GpuTemp;                    // GPU °C
+    public float GpuW;                       // estimated: APU package power - x86 cores (W)
     public float VramUsed, VramTotal;       // GB
     public float NetDown, NetUp;            // KB/s
     public float DiskRead, DiskWrite;       // KB/s
@@ -32,7 +33,8 @@ public sealed class Snapshot
         return "D|" + time + "|" + date
             + "|" + F(Temp, 1) + "|" + F(FreqAvg, 2) + "|" + F(FreqMax, 2) + "|" + F(CpuW, 1)
             + "|" + F(RamUsed, 1) + "|" + F(RamTotal, 1) + "|" + F(Swap, 2)
-            + "|" + F(Gpu, 3) + "|" + F(GpuTemp, 1) + "|" + F(VramUsed, 2) + "|" + F(VramTotal, 1)
+            + "|" + F(Gpu, 3) + "|" + F(GpuTemp, 1) + "|" + F(GpuW, 1)
+            + "|" + F(VramUsed, 2) + "|" + F(VramTotal, 1)
             + "|" + F(NetDown, 1) + "|" + F(NetUp, 1) + "|" + F(DiskRead, 1) + "|" + F(DiskWrite, 1)
             + "|" + F(BattW, 1) + "|" + th;
     }
@@ -98,6 +100,7 @@ public sealed class MetricsCollector : IDisposable
     {
         // Clocks come from CpuFreqReader (LHM's are NaN here). Read temp + power.
         float bestTemp = 0; bool haveTemp = false;
+        float package = 0, coreSum = 0;
         foreach (var sen in hw.Sensors)
         {
             if (!sen.Value.HasValue || float.IsNaN(sen.Value.Value)) continue;
@@ -112,11 +115,19 @@ public sealed class MetricsCollector : IDisposable
                     else if (!haveTemp && v > bestTemp) bestTemp = v;
                     break;
                 case SensorType.Power:
-                    if (sen.Name.Contains("Package")) s.CpuW = v;
+                    if (sen.Name.Contains("Package")) package = v;      // whole APU
+                    else if (sen.Name.Contains("Core #")) coreSum += v; // per-core (SMU)
                     break;
             }
         }
         s.Temp = bestTemp;
+        // CPU power = the x86 cores only (not the whole APU package), so it reflects
+        // CPU activity rather than GPU/SoC draw.
+        s.CpuW = coreSum;
+        // Estimated iGPU power = APU package minus the x86 cores. This is really the
+        // uncore+GPU+SoC remainder, but unlike LHM's mislabeled "GPU Core" power it
+        // does NOT track CPU load (both grow together and cancel), so it's stable.
+        s.GpuW = MathF.Max(0, package - coreSum);
     }
 
     private static void ReadGpu(IHardware hw, Snapshot s)

@@ -30,7 +30,7 @@ struct VfdMonitorData {
     float threads[16];
     float temp = 54, freqAvg = 3.4f, freqMax = 4.8f, cpuW = 28;
     float ramUsed = 18.4f, ramTotal = 32, swap = 1.2f;
-    float gpu = 0.34f, gpuTemp = 48, vramUsed = 4.1f, vramTotal = 12;
+    float gpu = 0.34f, gpuTemp = 48, gpuW = 12, vramUsed = 4.1f, vramTotal = 12;
     float netDown = 240, netUp = 55;
     float dRead = 120, dWrite = 40;
     float battW = 42; // charge (+) / discharge (-); shown in the header with an arrow
@@ -73,11 +73,12 @@ public:
     void applyPacket(const String& line) {
         // Field layout (0-based, '|'-separated):
         //  0:"D" 1:time 2:date 3:temp 4:freqAvg 5:freqMax 6:cpuW 7:ramUsed
-        //  8:ramTotal 9:swap 10:gpu(0..1) 11:gpuTemp 12:vramUsed 13:vramTotal
-        //  14:netDown 15:netUp 16:dRead 17:dWrite 18:battW 19:threads(csv 0..1)
-        String f[20];
-        int n = split(line, '|', f, 20);
-        if (n < 20) return;
+        //  8:ramTotal 9:swap 10:gpu(0..1) 11:gpuTemp 12:gpuW 13:vramUsed
+        //  14:vramTotal 15:netDown 16:netUp 17:dRead 18:dWrite 19:battW
+        //  20:threads(csv 0..1)
+        String f[21];
+        int n = split(line, '|', f, 21);
+        if (n < 21) return;
 
         d.timeStr   = f[1];
         d.dateStr   = f[2];
@@ -90,16 +91,17 @@ public:
         d.swap      = f[9].toFloat();
         d.gpu       = f[10].toFloat();
         d.gpuTemp   = f[11].toFloat();
-        d.vramUsed  = f[12].toFloat();
-        d.vramTotal = f[13].toFloat();
-        d.netDown   = f[14].toFloat();
-        d.netUp     = f[15].toFloat();
-        d.dRead     = f[16].toFloat();
-        d.dWrite    = f[17].toFloat();
-        d.battW     = f[18].toFloat();
+        d.gpuW      = f[12].toFloat();
+        d.vramUsed  = f[13].toFloat();
+        d.vramTotal = f[14].toFloat();
+        d.netDown   = f[15].toFloat();
+        d.netUp     = f[16].toFloat();
+        d.dRead     = f[17].toFloat();
+        d.dWrite    = f[18].toFloat();
+        d.battW     = f[19].toFloat();
 
         String th[16];
-        int tn = split(f[19], ',', th, 16);
+        int tn = split(f[20], ',', th, 16);
         for (int i = 0; i < 16; i++)
             d.threads[i] = (i < tn) ? constrain(th[i].toFloat(), 0.0f, 1.0f) : 0.0f;
 
@@ -336,7 +338,7 @@ private:
             {'R', 7, {"######.", "#.....#", "#.....#", "#.....#", "######.", "#...#..", "#....#.", "#.....#", "#.....#"}},
             {'F', 7, {"#######", "#......", "#......", "#......", "#####..", "#......", "#......", "#......", "#......"}},
             {'I', 7, {".#####.", "...#...", "...#...", "...#...", "...#...", "...#...", "...#...", "...#...", ".#####."}},
-            {'/', 7, {"......#", "......#", ".....#.", ".....#.", "....#..", "...#...", "..#....", ".#.....", "#......"}},
+            {'/', 7, {".....#.", ".....#.", "....#..", "....#..", "...#...", "...#...", "..#....", "..#....", ".#....."}},
             {'\x02', 7, {"...#...", "..###..", ".#.#.#.", "#..#..#", "...#...", "...#...", "...#...", "...#...", "...#..."}}, // up arrow
             {'\x01', 7, {"...#...", "...#...", "...#...", "...#...", "#..#..#", ".#.#.#.", "..###..", "...#...", "...#..."}}, // down arrow
             {':', 3, {"...", "...", ".#.", ".#.", "...", "...", ".#.", ".#.", "..."}},
@@ -416,6 +418,8 @@ private:
         text(buf, "GPU " + String((int)roundf(d.gpu * 100)) + "%", mx, 40, 1.0f);
         rtext(buf, String((int)roundf(d.gpuTemp)) + "\x03" "C", 252, 40, 1.0f); // GPU temp, right edge
         hbar(buf, mx, 49, 78, 3, sGpu_);
-        text(buf, "VRAM " + String(d.vramUsed, 1) + " / " + String((int)roundf(d.vramTotal)) + "G", mx, 54, 1.0f);
+        // VRAM used/total on the left (label dropped to make room), GPU power right.
+        text(buf, String(d.vramUsed, 1) + " / " + String((int)roundf(d.vramTotal)) + "G", mx, 54, 1.0f);
+        rtext(buf, String((int)roundf(d.gpuW)) + "W", 252, 54, 1.0f);
     }
 };
