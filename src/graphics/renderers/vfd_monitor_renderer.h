@@ -32,7 +32,9 @@ struct VfdMonitorData {
     float ramUsed = 18.4f, ramTotal = 32, swap = 1.2f;
     float gpu = 0.34f, gpuTemp = 48, gpuW = 12, vramUsed = 4.1f, vramTotal = 12;
     float netDown = 240, netUp = 55;
-    float dRead = 120, dWrite = 40;
+    // Per-drive active time, 0..1. disk1 < 0 means "no second drive present".
+    float disk0 = 0.12f, disk1 = 0.04f;
+    String disk1Label = "D:"; // drive letter of the second drive, from the agent
     float battW = 42; // charge (+) / discharge (-); shown in the header with an arrow
     // Live clock strings (from the PC agent). Empty => use the demo fallback.
     String timeStr, dateStr;
@@ -74,11 +76,13 @@ public:
         // Field layout (0-based, '|'-separated):
         //  0:"D" 1:time 2:date 3:temp 4:freqAvg 5:freqMax 6:cpuW 7:ramUsed
         //  8:ramTotal 9:swap 10:gpu(0..1) 11:gpuTemp 12:gpuW 13:vramUsed
-        //  14:vramTotal 15:netDown 16:netUp 17:dRead 18:dWrite 19:battW
-        //  20:threads(csv 0..1)
-        String f[21];
-        int n = split(line, '|', f, 21);
-        if (n < 21) return;
+        //  14:vramTotal 15:netDown 16:netUp 17:disk0(0..1) 18:disk1(0..1, <0 absent)
+        //  19:disk1Label 20:battW 21:threads(csv 0..1)
+        // The field count is part of the contract: an agent speaking an older
+        // layout yields fewer tokens and is dropped rather than misread.
+        String f[22];
+        int n = split(line, '|', f, 22);
+        if (n < 22) return;
 
         d.timeStr   = f[1];
         d.dateStr   = f[2];
@@ -96,12 +100,15 @@ public:
         d.vramTotal = f[14].toFloat();
         d.netDown   = f[15].toFloat();
         d.netUp     = f[16].toFloat();
-        d.dRead     = f[17].toFloat();
-        d.dWrite    = f[18].toFloat();
-        d.battW     = f[19].toFloat();
+        d.disk0     = constrain(f[17].toFloat(), 0.0f, 1.0f);
+        // Negative = drive absent; keep the sentinel, otherwise clamp to 0..1.
+        float d1    = f[18].toFloat();
+        d.disk1     = d1 < 0 ? -1.0f : constrain(d1, 0.0f, 1.0f);
+        d.disk1Label = f[19];
+        d.battW     = f[20].toFloat();
 
         String th[16];
-        int tn = split(f[20], ',', th, 16);
+        int tn = split(f[21], ',', th, 16);
         for (int i = 0; i < 16; i++)
             d.threads[i] = (i < tn) ? constrain(th[i].toFloat(), 0.0f, 1.0f) : 0.0f;
 
@@ -118,7 +125,7 @@ private:
     int priority;
     VfdMonitorData d;
     float histCpu[VFD_HIST_LEN], histGpu[VFD_HIST_LEN];
-    float histNetTotal[VFD_HIST_LEN], histDiskTotal[VFD_HIST_LEN];
+    float histNetTotal[VFD_HIST_LEN], histDiskLoad[VFD_HIST_LEN];
     bool live_ = false;
     uint32_t lastPacketMs_ = 0;
 
@@ -143,7 +150,7 @@ private:
         for (int i = 0; i < 16; i++) { d.threads[i] = 0; sThreads_[i] = 0; }
         for (int i = 0; i < VFD_HIST_LEN; i++) {
             histCpu[i] = 0; histGpu[i] = 0;
-            histNetTotal[i] = 0; histDiskTotal[i] = 0;
+            histNetTotal[i] = 0; histDiskLoad[i] = 0;
         }
         sCpu_ = 0; sRamRatio_ = 0; sGpu_ = 0;
     }
@@ -159,14 +166,17 @@ private:
         arr[len - 1] = v;
     }
 
-    // Net/disk histories store the RAW combined throughput (KB/s); the scope
-    // auto-ranges them at draw time. CPU/GPU stay normalized 0..1.
+    // The net history stores RAW combined throughput (KB/s) and is auto-ranged at
+    // draw time. CPU/GPU/disk stay normalized 0..1; the disk trace is the busiest
+    // of the two drives and is drawn on a fixed 0..100% scale.
     void pushHistory() {
         pushArr(histCpu, VFD_HIST_LEN, cpuLoad());
         pushArr(histGpu, VFD_HIST_LEN, d.gpu);
         pushArr(histNetTotal, VFD_HIST_LEN, d.netDown + d.netUp);
-        pushArr(histDiskTotal, VFD_HIST_LEN, d.dRead + d.dWrite);
+        pushArr(histDiskLoad, VFD_HIST_LEN, maxf(d.disk0, d.disk1));
     }
+
+    static float maxf(float a, float b) { return a > b ? a : b; }
 
     // ---------------- pixel-exact drawing primitives (ported from reference) ----------------
     static inline void px(uint8_t* buf, int x, int y, float level) {
@@ -192,23 +202,26 @@ private:
         fillRect(buf, x, y, w, h, 0.12f);
         if (lit > 0) fillRect(buf, x, y, lit, h, 1.0f);
     }
-    static void scope(uint8_t* buf, const float* arr, int n, int x, int y, int w, int h, float level, bool fill) {
-        // Auto-range: normalize to the largest value in the visible window so the
-        // trace always fills the box regardless of absolute magnitude.
-        float mx = 0;
-        for (int i = 0; i < w; i++) {
-            int idx = n - w + i;
-            if (idx >= 0 && arr[idx] > mx) mx = arr[idx];
+    // fixedMax > 0 pins the vertical scale (so e.g. a 0..1 load trace keeps an
+    // absolute meaning); otherwise the window auto-ranges to its own peak.
+    static void scope(uint8_t* buf, const float* arr, int n, int x, int y, int w, int h,
+                      float level, bool fill, float fixedMax = 0.0f) {
+        float mx = fixedMax;
+        if (mx <= 0) {
+            for (int i = 0; i < w; i++) {
+                int idx = n - w + i;
+                if (idx >= 0 && arr[idx] > mx) mx = arr[idx];
+            }
         }
         float inv = mx > 0 ? 1.0f / mx : 0.0f;
         for (int i = 0; i < w; i++) {
             int idx = n - w + i;
             if (idx < 0) continue;
-            float v = arr[idx] * inv;
+            float v = constrain(arr[idx] * inv, 0.0f, 1.0f);
             int py = y + h - 1 - (int)roundf(v * (h - 1));
             if (fill) for (int yy = py; yy < y + h; yy++) px(buf, x + i, yy, 0.14f);
             if (i > 0 && idx > 0) {
-                float pv = arr[idx - 1] * inv;
+                float pv = constrain(arr[idx - 1] * inv, 0.0f, 1.0f);
                 int ppy = y + h - 1 - (int)roundf(pv * (h - 1));
                 int a = min(py, ppy), b = max(py, ppy);
                 for (int yy = a; yy <= b; yy++) px(buf, x + i, yy, level);
@@ -397,8 +410,14 @@ private:
         int nx = 0;
         text(buf, String("\x01") + fmtRate(d.netDown) + " \x02" + fmtRate(d.netUp), nx, 14, 1.0f);
         scope(buf, histNetTotal, VFD_HIST_LEN, nx, 23, 78, 12, 1.0f, true);
-        text(buf, "R" + fmtRate(d.dRead) + " W" + fmtRate(d.dWrite), nx, 40, 1.0f);
-        scope(buf, histDiskTotal, VFD_HIST_LEN, nx, 49, 78, 12, 1.0f, true);
+        // Per-drive active time: system drive on the left, second drive (if any)
+        // right-aligned to the column edge. The trace is the busier of the two,
+        // pinned to a 0..100% scale.
+        text(buf, "C: " + String((int)roundf(d.disk0 * 100)) + "%", nx, 40, 1.0f);
+        if (d.disk1 >= 0)
+            rtext(buf, d.disk1Label + " " + String((int)roundf(d.disk1 * 100)) + "%",
+                  nx + 78, 40, 1.0f);
+        scope(buf, histDiskLoad, VFD_HIST_LEN, nx, 49, 78, 12, 1.0f, true, 1.0f);
 
         // --- CPU column (x84..168), middle ---
         int cx = 84;

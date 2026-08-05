@@ -89,10 +89,15 @@ hardware and works no matter which COM number Windows assigns. If the link drops
 One newline-terminated ASCII frame per update. `.`-decimal, `|`-separated:
 
 ```
-D|HH:mm|DAY dd/MM|temp|freqAvg|freqMax|cpuW|ramUsed|ramTotal|swap|gpu|gpuTemp|vramUsed|vramTotal|netDown|netUp|dRead|dWrite|battW|t0,t1,...,t15
+D|HH:mm|DAY dd/MM|temp|freqAvg|freqMax|cpuW|ramUsed|ramTotal|swap|gpu|gpuTemp|vramUsed|vramTotal|netDown|netUp|disk0|disk1|disk1Label|battW|t0,t1,...,t15
 ```
 
 - `gpu` and each `tN` thread load are `0..1`; loads/temps are decimals; rates are KB/s.
+- `disk0` is the C: drive's active time (`0..1`), `disk1` the next physical drive's,
+  with `disk1Label` its letter (e.g. `D:`). `disk1` is `-1` and the label empty when
+  the machine has only one drive.
+- The firmware drops frames with the wrong field count, so agent and firmware must be
+  updated together — a stale agent goes dark rather than showing wrong numbers.
 - Parsed firmware-side in `src/graphics/renderers/vfd_monitor_renderer.h`
   (`applyPacket`); received in `src/serial_ingest.h`.
 

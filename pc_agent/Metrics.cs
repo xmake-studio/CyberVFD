@@ -17,7 +17,9 @@ public sealed class Snapshot
     public float GpuW;                       // estimated: APU package power - x86 cores (W)
     public float VramUsed, VramTotal;       // GB
     public float NetDown, NetUp;            // KB/s
-    public float DiskRead, DiskWrite;       // KB/s
+    // Per-drive active time, 0..1. Disk1 = -1 when there is no second drive.
+    public float Disk0, Disk1 = -1f;
+    public string Disk1Label = "";          // e.g. "D:"; empty when there is no second drive
     public float BattW;                     // + charging / - discharging, W
 
     /// <summary>Serialize to the one-line wire frame the firmware parses.</summary>
@@ -35,7 +37,8 @@ public sealed class Snapshot
             + "|" + F(RamUsed, 1) + "|" + F(RamTotal, 1) + "|" + F(Swap, 2)
             + "|" + F(Gpu, 3) + "|" + F(GpuTemp, 1) + "|" + F(GpuW, 1)
             + "|" + F(VramUsed, 2) + "|" + F(VramTotal, 1)
-            + "|" + F(NetDown, 1) + "|" + F(NetUp, 1) + "|" + F(DiskRead, 1) + "|" + F(DiskWrite, 1)
+            + "|" + F(NetDown, 1) + "|" + F(NetUp, 1)
+            + "|" + F(Disk0, 3) + "|" + F(Disk1, 3) + "|" + Disk1Label
             + "|" + F(BattW, 1) + "|" + th;
     }
 
@@ -45,9 +48,10 @@ public sealed class Snapshot
 
 /// <summary>
 /// Collects system metrics. LibreHardwareMonitorLib supplies CPU temp/power/clocks,
-/// GPU load/VRAM, RAM, network + disk throughput and battery charge rate (needs the
+/// GPU load/VRAM, RAM, network throughput and battery charge rate (needs the
 /// kernel driver -> run elevated). Per-thread CPU load comes from
 /// NtQuerySystemInformation, which is locale-independent (unlike PDH counter names).
+/// Per-drive active time comes from DiskLoadReader (PhysicalDisk % Idle Time).
 /// </summary>
 public sealed class MetricsCollector : IDisposable
 {
@@ -55,6 +59,7 @@ public sealed class MetricsCollector : IDisposable
     private readonly UpdateVisitor _visitor = new();
     private readonly CpuLoadReader _cpuLoad = new();
     private readonly CpuFreqReader _cpuFreq = new();
+    private readonly DiskLoadReader _diskLoad = new();
 
     public MetricsCollector()
     {
@@ -64,7 +69,7 @@ public sealed class MetricsCollector : IDisposable
             IsGpuEnabled = true,
             IsMemoryEnabled = true,
             IsNetworkEnabled = true,
-            IsStorageEnabled = true,
+            IsStorageEnabled = true, // kept for Dump() diagnostics; load comes from PDH
             IsBatteryEnabled = true,
         };
         _computer.Open();
@@ -78,6 +83,7 @@ public sealed class MetricsCollector : IDisposable
         _cpuLoad.Read(s.Threads);
         // LHM reports NaN per-core clocks on the 7840HS; use the Win32 power API.
         _cpuFreq.Read(out s.FreqAvg, out s.FreqMax);
+        _diskLoad.Read(out s.Disk0, out s.Disk1, out s.Disk1Label);
 
         foreach (var hw in _computer.Hardware)
         {
@@ -89,7 +95,6 @@ public sealed class MetricsCollector : IDisposable
                 case HardwareType.GpuIntel: ReadGpu(hw, s); break;
                 case HardwareType.Memory: ReadMemory(hw, s); break;
                 case HardwareType.Network: ReadNetwork(hw, s); break;
-                case HardwareType.Storage: ReadStorage(hw, s); break;
                 case HardwareType.Battery: ReadBattery(hw, s); break;
             }
         }
@@ -181,17 +186,6 @@ public sealed class MetricsCollector : IDisposable
         }
     }
 
-    private static void ReadStorage(IHardware hw, Snapshot s)
-    {
-        foreach (var sen in hw.Sensors)
-        {
-            if (sen.SensorType != SensorType.Throughput || !sen.Value.HasValue) continue;
-            float kb = sen.Value.Value / 1024f;
-            if (sen.Name.Contains("Read")) s.DiskRead += kb;
-            else if (sen.Name.Contains("Write")) s.DiskWrite += kb;
-        }
-    }
-
     private static void ReadBattery(IHardware hw, Snapshot s)
     {
         // LHM exposes a single signed "Charge/Discharge Rate" power sensor
@@ -223,7 +217,7 @@ public sealed class MetricsCollector : IDisposable
         }
     }
 
-    public void Dispose() { _computer.Close(); _cpuFreq.Dispose(); }
+    public void Dispose() { _computer.Close(); _cpuFreq.Dispose(); _diskLoad.Dispose(); }
 
     private sealed class UpdateVisitor : IVisitor
     {
@@ -343,6 +337,104 @@ public sealed class CpuFreqReader : IDisposable
         if (_query != nint.Zero) { PdhCloseQuery(_query); _query = nint.Zero; }
     }
     [DllImport("pdh.dll")] private static extern uint PdhCloseQuery(nint query);
+}
+
+/// <summary>
+/// Per-physical-drive "active time" (what Task Manager's Disk column shows),
+/// derived from \PhysicalDisk(*)\% Idle Time as 100 - idle. PDH names the
+/// instances "&lt;index&gt; &lt;drive letters&gt;" (e.g. "0 C:", "1 D: E:"), which is how
+/// the system drive is identified. Added via PdhAddEnglishCounter so it works on
+/// any Windows UI language.
+/// </summary>
+public sealed class DiskLoadReader : IDisposable
+{
+    [DllImport("pdh.dll")]
+    private static extern uint PdhOpenQuery(string? dataSource, nint userData, out nint query);
+    [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
+    private static extern uint PdhAddEnglishCounter(nint query, string path, nint userData, out nint counter);
+    [DllImport("pdh.dll")]
+    private static extern uint PdhCollectQueryData(nint query);
+    [DllImport("pdh.dll", CharSet = CharSet.Unicode)]
+    private static extern uint PdhGetFormattedCounterArray(
+        nint counter, uint format, ref uint bufferSize, out uint itemCount, nint buffer);
+    [DllImport("pdh.dll")] private static extern uint PdhCloseQuery(nint query);
+
+    private const uint PDH_FMT_DOUBLE = 0x00000200;
+    private const uint PDH_MORE_DATA = 0x800007D2;
+    private static readonly int ItemSize = nint.Size + 16; // szName ptr + CStatus(+pad) + double
+
+    private nint _query, _counter;
+    private bool _ok;
+
+    public DiskLoadReader()
+    {
+        if (PdhOpenQuery(null, nint.Zero, out _query) == 0 &&
+            PdhAddEnglishCounter(_query, @"\PhysicalDisk(*)\% Idle Time",
+                                 nint.Zero, out _counter) == 0)
+        {
+            PdhCollectQueryData(_query); // prime; a rate counter needs two samples
+            _ok = true;
+        }
+    }
+
+    /// <summary>
+    /// Active time of the system (C:) drive and of the next physical drive, 0..1.
+    /// The second drive is the lowest-numbered non-system one, so its identity (and
+    /// <paramref name="otherLabel"/>, e.g. "D:") stays put between samples.
+    /// <paramref name="other"/> is -1 when the machine has only one physical drive.
+    /// </summary>
+    public void Read(out float system, out float other, out string otherLabel)
+    {
+        system = 0f; other = -1f; otherLabel = "";
+        if (!_ok || PdhCollectQueryData(_query) != 0) return;
+
+        uint size = 0, count = 0;
+        if (PdhGetFormattedCounterArray(_counter, PDH_FMT_DOUBLE, ref size, out count, nint.Zero) != PDH_MORE_DATA)
+            return;
+        nint buffer = Marshal.AllocHGlobal((int)size);
+        try
+        {
+            if (PdhGetFormattedCounterArray(_counter, PDH_FMT_DOUBLE, ref size, out count, buffer) != 0)
+                return;
+
+            float sys = -1f, rest = -1f;
+            string restLabel = "";
+            for (int i = 0; i < count; i++)
+            {
+                nint item = buffer + i * ItemSize;
+                string? name = Marshal.PtrToStringUni(Marshal.ReadIntPtr(item));
+                if (name == null || name.Contains("_Total", StringComparison.OrdinalIgnoreCase)) continue;
+                double idle = BitConverter.Int64BitsToDouble(Marshal.ReadInt64(item + nint.Size + 8));
+                float active = (float)Math.Clamp((100.0 - idle) / 100.0, 0.0, 1.0);
+
+                if (sys < 0 && name.Contains("C:", StringComparison.OrdinalIgnoreCase)) sys = active;
+                else if (rest < 0) { rest = active; restLabel = FirstLetter(name); }
+            }
+            // No instance carried "C:" (unusual): promote the other drive to the
+            // left-hand slot so the system readout isn't blank.
+            if (sys < 0) { sys = MathF.Max(0, rest); rest = -1f; restLabel = ""; }
+            system = sys;
+            other = rest;
+            otherLabel = restLabel;
+        }
+        finally { Marshal.FreeHGlobal(buffer); }
+    }
+
+    /// <summary>
+    /// First drive letter of a PhysicalDisk instance name ("0 D: G:" -> "D:").
+    /// A disk with no mounted volume has no letters; label it by its index.
+    /// </summary>
+    private static string FirstLetter(string instance)
+    {
+        int colon = instance.IndexOf(':');
+        if (colon > 0) return instance.Substring(colon - 1, 2).ToUpperInvariant();
+        return instance.Split(' ')[0] + ":";
+    }
+
+    public void Dispose()
+    {
+        if (_query != nint.Zero) { PdhCloseQuery(_query); _query = nint.Zero; }
+    }
 }
 
 /// <summary>
