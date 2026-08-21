@@ -50,15 +50,15 @@ void setup() {
 
     // High-voltage / filament DC-DC enable (kept from the original sketch).
     pinMode(0, OUTPUT);
-    digitalWrite(0, 1);
+    digitalWrite(0, 0);
 
     // LED relay enable (all three toggled together).
     pinMode(20, OUTPUT);
     pinMode(21, OUTPUT);
     pinMode(10, OUTPUT);
-    digitalWrite(20, 0);
-    digitalWrite(21, 0);
-    digitalWrite(10, 0);
+    digitalWrite(20, 1);
+    digitalWrite(21, 1);
+    digitalWrite(10, 1);
 
     Serial.println("[boot] DisplayDriver.begin()");
     DisplayDriver::getInstance().begin();
@@ -67,6 +67,7 @@ void setup() {
     rm.begin();
 
     // --- Splash: full-screen logo for ~1.5s ---
+    /*
     Serial.println("[boot] splash");
     auto logo = std::make_shared<BitmapRenderer>(Rect(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT), 0);
     logo->setMono(untitled_256x64, 256, 64, accent_color);
@@ -75,6 +76,7 @@ void setup() {
     while (millis() - t0 < 1500) rm.renderFrame();
     rm.removeAllRenderers();
     Serial.println("[boot] splash done, building monitor scene");
+    */
 
     // --- VFD system monitor (design_handoff_vfd_monitor, layout 1a / GRID) ---
     // Fed live from the PC agent over serial; panel powers down when idle.
