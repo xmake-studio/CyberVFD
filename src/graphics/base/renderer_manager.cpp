@@ -2,7 +2,12 @@
 #include "renderer_manager.h"
 #include <cstring>
 #include <algorithm>
+#if defined(ESP32)
 #include "esp_timer.h"
+static inline uint64_t nowUs() { return esp_timer_get_time(); }
+#else
+static inline uint64_t nowUs() { return time_us_64(); }
+#endif
 
 // Default no-op implementations for the Renderer base.
 Rect Renderer::getRenderRect() { return RendererManager::getInstance().screenRect; }
@@ -38,7 +43,7 @@ void RendererManager::removeAllRenderers() {
 
 uint32_t RendererManager::renderFrame() {
     // Freeze time for the whole frame.
-    float now = (esp_timer_get_time() / 1000.0F); // ms
+    float now = (nowUs() / 1000.0F); // ms
     deltaTime_ = (lastFrameTime_ == 0) ? 0.1F : (now - lastFrameTime_);
     currentTime_ = now;
     lastFrameTime_ = now;

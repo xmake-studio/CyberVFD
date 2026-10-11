@@ -1,17 +1,18 @@
 // display_driver.cpp
+//
+// MCU-independent part of the GP1247AI driver: init sequence, grayscale
+// quantization/packing and the vsync-locked sender loop. The SPI/IRQ/task
+// plumbing is in display_driver_esp32.cpp / display_driver_rp2040.cpp.
 #include "display_driver.h"
+#include <Arduino.h>
 #include <cstring>
 #include <cstdlib>
-#include "freertos/task.h"
-#include "esp_timer.h"
-#include "esp_err.h"
-#include "esp_rom_sys.h"   // esp_rom_delay_us
 
 // ----------------------------------------------------------------------------
 // GP1247AI init sequence.
 //
-// The panel is LSB-first; we configure the SPI peripheral as LSB-first
-// (SPI_DEVICE_BIT_LSBFIRST), so here we use the *logical* command bytes directly
+// The panel is LSB-first; both transports shift LSB-first, so here we use the
+// *logical* command bytes directly
 // (no manual bit-swap like the old u8g2 driver had to do).
 //
 // Each entry is one CS-framed transfer: { length, byte0, byte1, ... }.
@@ -47,66 +48,22 @@ DisplayDriver& DisplayDriver::getInstance() {
     return instance;
 }
 
-void DisplayDriver::sendCmd(const uint8_t* bytes, size_t len) {
-    spi_transaction_t t = {};
-    t.length = len * 8;
-    t.tx_buffer = bytes;
-    ESP_ERROR_CHECK(spi_device_polling_transmit(spi_, &t));
-}
-
-void DisplayDriver::initSpi() {
-    spi_bus_config_t buscfg = {};
-    buscfg.mosi_io_num = PIN_NUM_MOSI;
-    buscfg.miso_io_num = -1;
-    buscfg.sclk_io_num = PIN_NUM_CLK;
-    buscfg.quadwp_io_num = -1;
-    buscfg.quadhd_io_num = -1;
-    buscfg.max_transfer_sz = GRAM_DATA_BYTES + 16;
-
-    spi_device_interface_config_t devcfg = {};
-    devcfg.mode = 3;                              // CPOL=1, CPHA=1 (as in the u8g2 driver)
-    devcfg.clock_speed_hz = 4 * 1000 * 1000;     // max 4.167 MHz
-    devcfg.spics_io_num = PIN_NUM_CS;
-    devcfg.queue_size = 3;
-    devcfg.flags = SPI_DEVICE_BIT_LSBFIRST;      // panel is LSB-first
-    devcfg.cs_ena_pretrans = 1;                  // satisfy tCS-CLK (240ns @ 4MHz = 1 cyc)
-    devcfg.cs_ena_posttrans = 1;                 // satisfy tCLK-CS
-
-    ESP_ERROR_CHECK(spi_bus_initialize(LCD_HOST, &buscfg, SPI_DMA_CH_AUTO));
-    ESP_ERROR_CHECK(spi_bus_add_device(LCD_HOST, &devcfg, &spi_));
-}
-
 void DisplayDriver::initVfd() {
-    gpio_config_t io = {};
-    io.pin_bit_mask = (1ULL << PIN_NUM_RST);
-    io.mode = GPIO_MODE_OUTPUT;
-    gpio_config(&io);
+    pinMode(PIN_VFD_RST, OUTPUT);
 
     // Hardware reset (Trw >= 1ms, Trth >= 1ms).
-    gpio_set_level((gpio_num_t)PIN_NUM_RST, 0);
-    vTaskDelay(2 / portTICK_PERIOD_MS);
-    gpio_set_level((gpio_num_t)PIN_NUM_RST, 1);
-    vTaskDelay(2 / portTICK_PERIOD_MS);
+    digitalWrite(PIN_VFD_RST, LOW);
+    delay(2);
+    digitalWrite(PIN_VFD_RST, HIGH);
+    delay(2);
 
     for (const vfd_cmd_t* c = gp1247ai_init; c->len != 0; c++) {
         if (c->len < 0) {
-            vTaskDelay((-c->len) / portTICK_PERIOD_MS + 1);
+            delay(-c->len + 1);
         } else {
             sendCmd(c->data, c->len);
         }
     }
-}
-
-void DisplayDriver::initSync() {
-    gpio_config_t io = {};
-    io.pin_bit_mask = (1ULL << PIN_NUM_INT);
-    io.mode = GPIO_MODE_INPUT;
-    io.pull_down_en = GPIO_PULLDOWN_ENABLE;      // INT is HIGH-active, idle low
-    io.intr_type = GPIO_INTR_POSEDGE;            // pulse at start of each frame (scan to G1)
-    gpio_config(&io);
-
-    gpio_install_isr_service(0);
-    gpio_isr_handler_add((gpio_num_t)PIN_NUM_INT, intIsr, this);
 }
 
 void DisplayDriver::buildPattern() {
@@ -155,8 +112,8 @@ void DisplayDriver::begin() {
     bufReady_ = (uint8_t*)calloc(1, DISPLAY_WIDTH * DISPLAY_HEIGHT);
     bufWrite_ = (uint8_t*)calloc(1, DISPLAY_WIDTH * DISPLAY_HEIGHT);
     levelFrame_ = (uint8_t*)calloc(1, DISPLAY_WIDTH * DISPLAY_HEIGHT);
-    gramA_      = (uint8_t*)heap_caps_malloc(GRAM_DATA_BYTES + 4, MALLOC_CAP_DMA);
-    gramB_      = (uint8_t*)heap_caps_malloc(GRAM_DATA_BYTES + 4, MALLOC_CAP_DMA);
+    gramA_      = halAllocDma(GRAM_DATA_BYTES + 4);
+    gramB_      = halAllocDma(GRAM_DATA_BYTES + 4);
     // GRAM write header: 0xF0, X=0, Y=(page), C=0x3F (return length 64 = full column).
     uint8_t* grams[2] = { gramA_, gramB_ };
     for (int i = 0; i < 2; i++) {
@@ -165,19 +122,9 @@ void DisplayDriver::begin() {
 
     buildPattern();
 
-    frameSem_ = xSemaphoreCreateBinary();
-
-    initSpi();
+    halInitSpi();
     initVfd();
-
-    // High priority so the page flip happens with minimal, consistent latency
-    // right at each INT (vsync). Safe now that SPI is interrupt-based (the task
-    // blocks in spi_device_transmit instead of busy-waiting), so it yields the
-    // CPU during transfers and cannot starve the rest of the system.
-    xTaskCreatePinnedToCore(senderTaskEntry, "vfd_send", 4096, this,
-                            18, nullptr, 0);
-
-    initSync();
+    halStart();
 }
 
 void DisplayDriver::present(const uint8_t* frame) {
@@ -193,12 +140,12 @@ void DisplayDriver::present(const uint8_t* frame) {
         memcpy(bufWrite_, frame, DISPLAY_WIDTH * DISPLAY_HEIGHT);
     }
     // Publish: hand the just-finished frame to bufReady_ (pointer swap only).
-    portENTER_CRITICAL(&frameMux_);
+    halLockFrame();
     uint8_t* tmp = bufWrite_;
     bufWrite_ = bufReady_;
     bufReady_ = tmp;
     haveNewFrame_ = true;
-    portEXIT_CRITICAL(&frameMux_);
+    halUnlockFrame();
 }
 
 // Issue the Display-Position-Offset command (0xC0) to atomically show the GRAM
@@ -206,17 +153,14 @@ void DisplayDriver::present(const uint8_t* frame) {
 // page flip: a few bytes, completes between scans, so no tearing.
 void DisplayDriver::flipTo(uint8_t yoff) {
     uint8_t cmd[3] = { 0xC0, 0x00, yoff };
-    spi_transaction_t t = {};
-    t.length = 3 * 8;
-    t.tx_buffer = cmd;
-    spi_device_transmit(spi_, &t);
+    sendCmd(cmd, sizeof(cmd));
 }
 
 // Quantize the active 8-bit brightness frame (bufFront_) into per-pixel levels
 // (0..subframes_) with 4x4 ordered dithering, once per grayscale cycle. Doing the
 // (relatively costly) multiply/divide here -- once per frame instead of once per
 // sub-frame -- keeps the per-sub-frame packing a cheap table/compare.
-void DisplayDriver::computeLevels() {
+void VFD_FAST_FUNC DisplayDriver::computeLevels() {
     const uint8_t* src = bufFront_;
     for (int y = 0; y < DISPLAY_HEIGHT; y++) {
         const uint8_t* lut0 = ditherLut_[(y & 1) * 2];       // 2x2 dither, this row's two LUTs
@@ -234,7 +178,7 @@ void DisplayDriver::computeLevels() {
 // pattern says its level is on during sub-frame s.
 // GRAM layout: column-major, 8 vertical pixels per byte, bit b = pixel (x, page*8+b),
 // LSB (b=0) = topmost pixel. Sent LSB-first, so bit b is shifted out as D(b).
-void DisplayDriver::renderSubframe(uint8_t s, uint8_t yoff, uint8_t* buf) {
+void VFD_FAST_FUNC DisplayDriver::renderSubframe(uint8_t s, uint8_t yoff, uint8_t* buf) {
     const uint8_t* src = levelFrame_;
     const uint8_t* pat = pattern_ + (size_t)s * (subframes_ + 1);
     buf[2] = yoff;             // GRAM write start Y = hidden page
@@ -255,30 +199,18 @@ void DisplayDriver::renderSubframe(uint8_t s, uint8_t yoff, uint8_t* buf) {
     // The actual SPI send is queued asynchronously by the sender task (pipelined).
 }
 
-void IRAM_ATTR DisplayDriver::intIsr(void* arg) {
-    DisplayDriver* self = (DisplayDriver*)arg;
-    self->intCount_++;
-    BaseType_t hpw = pdFALSE;
-    xSemaphoreGiveFromISR(self->frameSem_, &hpw);
-    if (hpw) portYIELD_FROM_ISR();
-}
-
-void DisplayDriver::senderTaskEntry(void* arg) {
-    ((DisplayDriver*)arg)->senderTask();
-}
-
 void DisplayDriver::senderTask() {
-    uint32_t lastTickUs = esp_timer_get_time();
+    uint32_t lastTickUs = micros();
     uint32_t framesSinceMeasure = 0;
 
     // Pipeline so the CPU packs sub-frame N+1 *while* sub-frame N is streaming out by
     // DMA. The only thing serialized against the DMA is get_trans_result; the pack
     // (renderSubframe, ~0.8ms) overlaps the ~4ms transfer, so we keep up with the full
     // ~198Hz vsync (one clean page-flip per frame).
-    spi_transaction_t tr = {};
+    //
     // Write only the 253 visible columns: GRAM X wraps after column 252, so writing
     // all 256 would wrap columns 253..255 back onto 0..2 (corrupting the left edge).
-    tr.length = (VISIBLE_WIDTH * GRAM_PAGES + 4) * 8;
+    const size_t dataLen = VISIBLE_WIDTH * GRAM_PAGES + 4;
 
     // Pre-pack sub-frame 0 into page 0.
     computeLevels();
@@ -294,10 +226,10 @@ void DisplayDriver::senderTask() {
     for (;;) {
         // Wait for the VFD's frame-sync. Fall back to free-running if the INT line
         // never pulses, so the panel still updates even if it's miswired.
-        xSemaphoreTake(frameSem_, pdMS_TO_TICKS(8));
+        halWaitVsync(8);
 
         if (++framesSinceMeasure >= 120) {   // measure true per-INT (vsync) rate
-            uint32_t now = esp_timer_get_time();
+            uint32_t now = micros();
             refreshHz_ = framesSinceMeasure * 1e6f / (now - lastTickUs);
             lastTickUs = now;
             framesSinceMeasure = 0;
@@ -317,28 +249,24 @@ void DisplayDriver::senderTask() {
         // flip (blocking 3-byte command, completes before we queue the frame DMA).
         if (dimPending_) {
             uint8_t dim[3] = { 0xA0, dimValue_, dimValue_ };
-            spi_transaction_t dt = {};
-            dt.length = 3 * 8;
-            dt.tx_buffer = dim;
-            spi_device_transmit(spi_, &dt);
+            sendCmd(dim, sizeof(dim));
             dimPending_ = false;
         }
 
         // Stream the already-packed sub-frame to its (hidden) page asynchronously.
-        tr.tx_buffer = toSend;
-        spi_device_queue_trans(spi_, &tr, portMAX_DELAY);
+        halQueueData(toSend, dataLen);
         showOff = toSendOff;          // ...this is what we'll show next step
         primed = true;
 
         // While that DMA runs, pack the NEXT sub-frame into the free buffer.
         uint8_t nextOff = toSendOff ^ DISPLAY_HEIGHT;
         if (nextSub == 0 && haveNewFrame_) {  // adopt the latest frame at cycle start
-            portENTER_CRITICAL(&frameMux_);
+            halLockFrame();
             uint8_t* tmp = bufFront_;
             bufFront_ = bufReady_;
             bufReady_ = tmp;
             haveNewFrame_ = false;
-            portEXIT_CRITICAL(&frameMux_);
+            halUnlockFrame();
             computeLevels();                  // re-quantize+dither the new frame once
         }
         renderSubframe(nextSub, nextOff, freeBuf);
@@ -346,8 +274,7 @@ void DisplayDriver::senderTask() {
         // Reap the data DMA now (at the END of the iteration): the render overlapped
         // most of it, this waits out the rest. This leaves the SPI bus idle so the
         // next iteration's flip-first transmit is conflict-free.
-        spi_transaction_t* r;
-        spi_device_get_trans_result(spi_, &r, portMAX_DELAY);
+        halWaitData();
 
         // Rotate buffers: next iteration sends what we just packed.
         uint8_t* tmp = toSend; toSend = freeBuf; freeBuf = tmp;

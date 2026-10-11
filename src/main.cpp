@@ -9,6 +9,7 @@
 #include "graphics/renderers/solid_renderer.h"
 #include "graphics/renderers/vfd_monitor_renderer.h"
 #include "render_defines.h"
+#include "board_config.h"
 #include "serial_ingest.h"
 #include "device_control.h"
 #include "logo.h"
@@ -17,15 +18,23 @@ static std::shared_ptr<VfdMonitorRenderer> g_monitor;
 static SerialIngest g_ingest;
 static DeviceControl g_ctrl;
 
-// Apply panel power to the hardware. HV/filament DC-DC (GPIO0) is active-high; the
-// LED backlight relay (GPIO20/21/10) is active-LOW. The backlight only lights when
-// the panel is on AND the user has it enabled.
+#if HAS_BACKLIGHT
+static const uint8_t kBacklightPins[] = BACKLIGHT_PINS;
+static void setBacklight(bool on) {
+    for (uint8_t p : kBacklightPins) digitalWrite(p, (on != BACKLIGHT_ACTIVE_LOW) ? HIGH : LOW);
+}
+#endif
+
+// Apply panel power to the hardware. HV/filament DC-DC (PIN_HV_EN) is active-high.
+// The backlight (boards that have one) only lights when the panel is on AND the
+// user has it enabled.
 static void setPanelPower(bool on, bool backlight) {
-    digitalWrite(0, on ? HIGH : LOW);
-    bool led = on && backlight;
-    digitalWrite(20, led ? LOW : HIGH);
-    digitalWrite(21, led ? LOW : HIGH);
-    digitalWrite(10, led ? LOW : HIGH);
+    digitalWrite(PIN_HV_EN, on ? HIGH : LOW);
+#if HAS_BACKLIGHT
+    setBacklight(on && backlight);
+#else
+    (void)backlight;
+#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -34,7 +43,7 @@ static void setPanelPower(bool on, bool backlight) {
 // Pipeline ported from ProjectVaporwave (Adafruit-GFX based, scanline renderers)
 // and re-targeted at the Futaba GP1247AI VFD with N-bit grayscale via temporal
 // PWM. The renderers draw 8-bit brightness into a full-frame buffer; the driver
-// (display_driver.cpp) pushes one 1-bit sub-frame per hardware vsync (INT/GPIO8).
+// (display_driver.cpp) pushes one 1-bit sub-frame per hardware vsync (INT pin).
 //
 // Grayscale depth is set by GRAY_SUBFRAMES (display_driver.h) or at runtime via
 // DisplayDriver::setGraySubframes(). Watch the serial monitor for the measured
@@ -48,17 +57,14 @@ void setup() {
     delay(300);
     Serial.println("\n[boot] setup() start");
 
-    // High-voltage / filament DC-DC enable (kept from the original sketch).
-    pinMode(0, OUTPUT);
-    digitalWrite(0, 0);
+    // High-voltage / filament DC-DC enable, off until the PC agent connects.
+    pinMode(PIN_HV_EN, OUTPUT);
+    digitalWrite(PIN_HV_EN, LOW);
 
-    // LED relay enable (all three toggled together).
-    pinMode(20, OUTPUT);
-    pinMode(21, OUTPUT);
-    pinMode(10, OUTPUT);
-    digitalWrite(20, 1);
-    digitalWrite(21, 1);
-    digitalWrite(10, 1);
+#if HAS_BACKLIGHT
+    for (uint8_t p : kBacklightPins) pinMode(p, OUTPUT);
+    setBacklight(false);
+#endif
 
     Serial.println("[boot] DisplayDriver.begin()");
     DisplayDriver::getInstance().begin();

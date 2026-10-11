@@ -1,6 +1,6 @@
 // display_driver.h
 //
-// Driver for the Futaba GP1247AI VFD (253x63, 1-color) on ESP32-C3.
+// Driver for the Futaba GP1247AI VFD (253x63, 1-color) on ESP32-C3 / RP2040.
 //
 // The panel itself is purely 1-bit (a pixel is either lit or dark). This driver
 // fakes N-bit grayscale by *temporal PWM*: every hardware frame it pushes a
@@ -9,26 +9,35 @@
 // across the cycle. Averaged by the eye (and the phosphor) this looks like gray.
 //
 // Sub-frames are pushed in lock-step with the panel's own scan using the INT
-// (frame-sync / vsync) output, wired to PIN_NUM_INT. The init sequence enables
+// (frame-sync / vsync) output, wired to PIN_VFD_INT. The init sequence enables
 // that output (command 0x08), a GPIO interrupt fires once per hardware frame,
-// and a dedicated FreeRTOS task streams the next sub-frame over hardware SPI.
+// and a dedicated sender streams the next sub-frame over SPI.
+//
+// The grayscale / page-flip logic lives in display_driver.cpp and is shared.
+// Only the transport is per-MCU (the hal* methods below):
+//   display_driver_esp32.cpp  - SPI master + DMA, FreeRTOS task, GPIO ISR
+//   display_driver_rp2040.cpp - PIO SPI + DMA on any pins, sender on core 1
 //
 #ifndef DISPLAY_DRIVER_H
 #define DISPLAY_DRIVER_H
 
 #include <stdint.h>
+#include <stddef.h>
+#include "board_config.h"
+
+#if defined(ESP32)
 #include "driver/spi_master.h"
-#include "driver/gpio.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#define VFD_FAST_FUNC
+#elif defined(ARDUINO_ARCH_RP2040)
+#include "hardware/pio.h"
+#include "pico/critical_section.h"
+// Hot paths run from RAM so they don't stall on flash XIP-cache misses.
+#define VFD_FAST_FUNC   __attribute__((section(".time_critical.vfd")))
+#endif
 
-// ---- GP1247AI wiring (identical to the original u8g2 setup) ----
-#define LCD_HOST        SPI2_HOST
-#define PIN_NUM_CLK     1
-#define PIN_NUM_MOSI    3   // DIO
-#define PIN_NUM_CS      2
-#define PIN_NUM_RST     4
-#define PIN_NUM_INT     8   // frame-sync (vsync) output FROM the VFD
+// Wiring comes from board_config.h (PIN_VFD_*).
 
 // GRAM is 256x64; the visible area is 253x63. We render/address the full GRAM
 // (matches the original u8g2 driver); the extra columns/rows are simply off-screen.
@@ -108,30 +117,51 @@ private:
     DisplayDriver(const DisplayDriver&) = delete;
     DisplayDriver& operator=(const DisplayDriver&) = delete;
 
-    void initSpi();
     void initVfd();
-    void initSync();
-    void sendCmd(const uint8_t* bytes, size_t len);  // one CS-framed command transfer
     void buildPattern();
     void computeLevels();                            // bufFront_ (+dither) -> levelFrame_, once per cycle
     void renderSubframe(uint8_t s, uint8_t yoff, uint8_t* buf); // levelFrame_ sub-frame -> packed GRAM bytes
     void flipTo(uint8_t yoff);                       // atomically show GRAM page at row yoff
 
+    void senderTask();                               // never returns
+
+    // ---- Per-MCU transport (display_driver_<mcu>.cpp) ----
+    uint8_t* halAllocDma(size_t bytes);
+    void halInitSpi();
+    void sendCmd(const uint8_t* bytes, size_t len);  // one CS-framed blocking transfer
+    void halQueueData(const uint8_t* bytes, size_t len); // start an async CS-framed transfer
+    void halWaitData();                              // wait for it to finish (bus idle)
+    void halWaitVsync(uint32_t timeoutMs);           // block until the next INT pulse (or timeout)
+    void halStart();                                 // launch the sender + hook the INT line
+    void halLockFrame();                             // guards the bufReady_ pointer handoff
+    void halUnlockFrame();
+
+#if defined(ESP32)
     static void IRAM_ATTR intIsr(void* arg);
     static void senderTaskEntry(void* arg);
-    void senderTask();
-
     spi_device_handle_t spi_ = nullptr;
+    spi_transaction_t dataTr_ = {};
+    SemaphoreHandle_t frameSem_ = nullptr;
+    portMUX_TYPE frameMux_ = portMUX_INITIALIZER_UNLOCKED;
+#elif defined(ARDUINO_ARCH_RP2040)
+    static void intIsr();
+    friend void runVfdSenderOnCore1();
+    PIO pio_ = nullptr;
+    uint sm_ = 0;
+    int dmaChan_ = -1;
+    critical_section_t frameLock_;
+    volatile bool vsyncFlag_ = false;
+    volatile bool senderStart_ = false;  // set by halStart(); core 1 then enters senderTask()
+#endif
 
     // Triple-buffered 8-bit source frames (brightness). present() writes bufWrite_,
     // the sender reads bufFront_, bufReady_ is the handoff. Only pointers are
-    // swapped (under frameMux_), so the buffer being written is never the one being
+    // swapped (under halLockFrame), so the buffer being written is never the one being
     // read -> no tearing from the present()/sender race.
     uint8_t* bufFront_ = nullptr;     // sender reads this
     uint8_t* bufReady_ = nullptr;     // latest complete frame, waiting to be shown
     uint8_t* bufWrite_ = nullptr;     // present() rotates/copies into this
     volatile bool haveNewFrame_ = false;
-    portMUX_TYPE frameMux_ = portMUX_INITIALIZER_UNLOCKED;
 
     // Two DMA scratch buffers (4 header bytes 0xF0,X,Y,C + 2048 GRAM data bytes each)
     // so we can render sub-frame N+1 while sub-frame N is still streaming out by DMA.
@@ -151,7 +181,6 @@ private:
     uint16_t bayerBias_[4];           // 2x2 ordered-dither bias added before quantizing to a level
     uint8_t ditherLut_[4][256];       // [ditherPos][brightness] -> level, precomputed (no per-pixel divide)
 
-    SemaphoreHandle_t frameSem_ = nullptr;
     volatile uint32_t intCount_ = 0;
     float refreshHz_ = 0;
 };
