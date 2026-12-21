@@ -3,3 +3,23 @@
 .vscode/c_cpp_properties.json
 .vscode/launch.json
 .vscode/ipch
+
+# Local project references and development notes
+/.vscode/settings.json
+/design_handoff_vfd_monitor/
+/design_todo.txt
+/todo.txt
+/lib/U8g2/
+/src/logo.h
+/release/CyberVFD-source.zip
+
+# Local configuration and generated files
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.log
+.DS_Store
+Thumbs.db

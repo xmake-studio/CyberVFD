@@ -6,12 +6,8 @@
 #include "graphics/base/display_driver.h"
 
 // ---------------------------------------------------------------------------
-// VFD system-monitor UI — single final "GRID" layout from
-// design_handoff_vfd_monitor (revised: edge-to-edge, two-font, NET+DISK /
-// CPU / RAM+GPU columns). Ported 1:1 from the HTML/Canvas reference
-// (VFD Dashboard.dc.html, class Component: buildFont/buildHeaderFont,
-// text/rtext, textHeader/rtextHeader, hbar/scope/threadGrid, renderGrid)
-// onto the brightness (0..255) frame buffer.
+// System monitor drawn directly into the 8-bit brightness buffer.
+// Left to right: network and disks, CPU, memory and GPU.
 //
 // Data is fed live from the Windows PC agent (see serial_ingest.h /
 // applyPacket); history advances one step per received frame. There is no

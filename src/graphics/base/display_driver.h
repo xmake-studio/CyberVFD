@@ -39,8 +39,7 @@
 
 // Wiring comes from board_config.h (PIN_VFD_*).
 
-// GRAM is 256x64; the visible area is 253x63. We render/address the full GRAM
-// (matches the original u8g2 driver); the extra columns/rows are simply off-screen.
+// Storage is padded to 256x64. Only send 253 columns: the panel wraps X at 253.
 #define DISPLAY_WIDTH   256
 #define DISPLAY_HEIGHT  64
 #define VISIBLE_WIDTH   253
@@ -67,9 +66,8 @@
 #define VFD_VSYNC_DIV  1
 #endif
 
-// Ordered (Bayer 4x4) spatial dithering. Adds ~ (levels-1)*16 apparent shades on
-// top of the temporal levels by spatially alternating neighbouring levels -- more
-// tonal depth on gradients/images with NO extra flicker (temporal depth unchanged).
+// Ordered 2x2 Bayer dithering mixes neighbouring levels spatially without
+// extending the temporal PWM cycle.
 // 1 = on, 0 = off (plain rounding).
 #ifndef VFD_DITHER
 #define VFD_DITHER  1
@@ -86,8 +84,8 @@ public:
     // Returns immediately; the INT-synced task streams the sub-frames.
     void present(const uint8_t* frame);
 
-    // Measured sender (sub-frame send) rate and the resulting perceived
-    // grayscale-cycle frequency (= sender rate / number of bit-planes).
+    // Sender loop rate (includes timeout wakeups) and the resulting perceived
+    // grayscale-cycle frequency (= sender rate / cycle length).
     float getRefreshHz() const { return refreshHz_; }
     // Frames per full grayscale cycle = sub-frames * vsync-hold.
     uint16_t getCycleFrames() const { return (uint16_t)subframes_ * VFD_VSYNC_DIV; }
@@ -172,7 +170,7 @@ private:
     bool rotate180_ = true;
 
     // Runtime dimming (0xA0). setDimming() flags a pending value; the sender task
-    // issues the command in the bus-idle vsync gap. Init sets the register to max.
+    // issues the command in the bus-idle vsync gap. Init sends A0 FF FF.
     volatile uint8_t dimValue_ = 0xFF;
     volatile bool dimPending_ = false;
 

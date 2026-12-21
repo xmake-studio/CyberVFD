@@ -7,16 +7,16 @@
 // Serial ingest: receives packets from the Windows PC agent (pc_agent/) over the
 // native USB-CDC link and dispatches them.
 //
-// Protocol (ASCII, '\n'-terminated lines, PC -> ESP32):
+// Protocol (ASCII, '\n'-terminated lines, PC -> MCU):
 //   "CVFD?"            handshake probe. We reply "CVFD1 CyberVFD".
 //   "D|<fields...>"    one data frame (see VfdMonitorRenderer::applyPacket).
 //   "C|<key>|<val>"    control command:
-//                        C|PWR|0|1  device master power (0 = force everything off)
-//                        C|BL|0|1   LED backlight on/off
+//                        C|PWR|<0 or 1>  device master power (0 = force everything off)
+//                        C|BL|<0 or 1>   LED backlight on/off
 //                        C|BR|0..255 panel brightness
 //
 // The reply magic lets the agent identify this device among all COM ports
-// without disturbing unrelated serial hardware. Reading is fully non-blocking.
+// by sending a probe to each one. Reading is fully non-blocking.
 // ---------------------------------------------------------------------------
 
 class SerialIngest {

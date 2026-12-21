@@ -30,7 +30,7 @@ static const vfd_cmd_t gp1247ai_init[] = {
     { 3, { 0xCC, 0x05, 0x00 } },                      // VFD mode setting
     { 8, { 0xE0, 0xFC, 0x3E, 0x00, 0x20, 0x80, 0x80, 0x80 } }, // Display area setting
     { 5, { 0xB1, 0x20, 0x3F, 0x00, 0x01 } },          // Internal speed setting (stock)
-    { 3, { 0xA0, 0xFF, 0xFF } },                      // Dimming level (max)
+    { 3, { 0xA0, 0xFF, 0xFF } },                      // Project startup value (spec lists 0x03FF)
     { 1, { 0x55 } },                                  // Clear GRAM
     { -15, { 0 } },                                   // wait for clear
     { 3, { 0xC0, 0x00, 0x00 } },                      // Display position offset (DW1)
@@ -157,7 +157,7 @@ void DisplayDriver::flipTo(uint8_t yoff) {
 }
 
 // Quantize the active 8-bit brightness frame (bufFront_) into per-pixel levels
-// (0..subframes_) with 4x4 ordered dithering, once per grayscale cycle. Doing the
+// (0..subframes_) with 2x2 ordered dithering, once per grayscale cycle. Doing the
 // (relatively costly) multiply/divide here -- once per frame instead of once per
 // sub-frame -- keeps the per-sub-frame packing a cheap table/compare.
 void VFD_FAST_FUNC DisplayDriver::computeLevels() {
@@ -228,7 +228,7 @@ void DisplayDriver::senderTask() {
         // never pulses, so the panel still updates even if it's miswired.
         halWaitVsync(8);
 
-        if (++framesSinceMeasure >= 120) {   // measure true per-INT (vsync) rate
+        if (++framesSinceMeasure >= 120) {   // sender loop rate, including timeouts
             uint32_t now = micros();
             refreshHz_ = framesSinceMeasure * 1e6f / (now - lastTickUs);
             lastTickUs = now;
@@ -248,6 +248,7 @@ void DisplayDriver::senderTask() {
         // Apply a pending brightness change here, in the same bus-idle gap as the
         // flip (blocking 3-byte command, completes before we queue the frame DMA).
         if (dimPending_) {
+            // Repeat the byte for compatibility. See docs/GP1247AI.md for the 10-bit spec.
             uint8_t dim[3] = { 0xA0, dimValue_, dimValue_ };
             sendCmd(dim, sizeof(dim));
             dimPending_ = false;

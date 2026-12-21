@@ -2,17 +2,11 @@
 
 #include "graphics/base/display_driver.h"
 #include "graphics/base/renderer_manager.h"
-#include "graphics/renderers/text_renderer.h"
-#include "graphics/renderers/rect_renderer.h"
-#include "graphics/renderers/bitmap_renderer.h"
-#include "graphics/renderers/gradient_renderer.h"
-#include "graphics/renderers/solid_renderer.h"
 #include "graphics/renderers/vfd_monitor_renderer.h"
 #include "render_defines.h"
 #include "board_config.h"
 #include "serial_ingest.h"
 #include "device_control.h"
-#include "logo.h"
 
 static std::shared_ptr<VfdMonitorRenderer> g_monitor;
 static SerialIngest g_ingest;
@@ -38,18 +32,8 @@ static void setPanelPower(bool on, bool backlight) {
 }
 
 // ---------------------------------------------------------------------------
-// CyberVFD graphics demo.
-//
-// Pipeline ported from ProjectVaporwave (Adafruit-GFX based, scanline renderers)
-// and re-targeted at the Futaba GP1247AI VFD with N-bit grayscale via temporal
-// PWM. The renderers draw 8-bit brightness into a full-frame buffer; the driver
-// (display_driver.cpp) pushes one 1-bit sub-frame per hardware vsync (INT pin).
-//
-// Grayscale depth is set by GRAY_SUBFRAMES (display_driver.h) or at runtime via
-// DisplayDriver::setGraySubframes(). Watch the serial monitor for the measured
-// VFD refresh and the resulting perceived FPS; if a depth flickers, lower it.
-// ---------------------------------------------------------------------------
-
+// Dashboard mode needs live telemetry. Use a test_* environment for a
+// standalone pattern and an INT-based panel frequency measurement.
 void setup() {
     Serial.begin(115200);
     uint32_t tboot = millis();
@@ -72,19 +56,6 @@ void setup() {
     RendererManager& rm = RendererManager::getInstance();
     rm.begin();
 
-    // --- Splash: full-screen logo for ~1.5s ---
-    /*
-    Serial.println("[boot] splash");
-    auto logo = std::make_shared<BitmapRenderer>(Rect(0, 0, DISPLAY_WIDTH, DISPLAY_HEIGHT), 0);
-    logo->setMono(untitled_256x64, 256, 64, accent_color);
-    rm.addRenderer(logo);
-    uint32_t t0 = millis();
-    while (millis() - t0 < 1500) rm.renderFrame();
-    rm.removeAllRenderers();
-    Serial.println("[boot] splash done, building monitor scene");
-    */
-
-    // --- VFD system monitor (design_handoff_vfd_monitor, layout 1a / GRID) ---
     // Fed live from the PC agent over serial; panel powers down when idle.
     g_monitor = std::make_shared<VfdMonitorRenderer>(0);
     rm.addRenderer(g_monitor);
@@ -104,7 +75,7 @@ void loop() {
     bool wantOn = live && g_ctrl.masterOn;
     setPanelPower(wantOn, g_ctrl.backlight);
 
-    static bool powered = true;  // panel is on after the boot splash
+    static bool powered = false;
     if (wantOn != powered) {
         powered = wantOn;
         if (wantOn) g_ctrl.setBrightness(g_ctrl.brightness); // re-assert dim after power-on

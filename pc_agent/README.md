@@ -1,10 +1,10 @@
 # CyberVFD PC Agent
 
 Lightweight Windows **system-tray** agent that collects system metrics and streams
-them to the ESP32-C3 / GP1247AI VFD over USB serial. It auto-discovers the device
+them to the CyberVFD / GP1247AI VFD over USB serial. It auto-discovers the device
 across all COM ports (handshake-based) and reconnects automatically on unplug/replug.
 
-Tuned for a Ryzen 7840HS + Radeon 780M laptop, but works on any Windows PC.
+Sensor availability depends on hardware, driver support and permissions.
 
 ## Tray menu
 
@@ -30,17 +30,16 @@ on every (re)connect, so the panel always matches the menu.
 | CPU clock — average / max across cores | LibreHardwareMonitor |
 | CPU package power (W) | LibreHardwareMonitor |
 | RAM used / total (GB), pagefile in use (GB) | LibreHardwareMonitor |
-| GPU load, VRAM used / total | LibreHardwareMonitor |
+| GPU load, temperature, power, VRAM used / total | LibreHardwareMonitor |
 | Network throughput ↓/↑ (KB/s) | LibreHardwareMonitor |
-| Disk throughput R/W (KB/s) | LibreHardwareMonitor |
+| Disk active time (fraction) | Windows performance counters |
 | Battery charge rate (W, + charging / − discharging) | LibreHardwareMonitor |
 
-## ⚠️ Must run as administrator
+## Privileges
 
-AMD CPU **temperature, power and per-core clocks** are read from a kernel driver
-that LibreHardwareMonitor loads on demand — this requires administrator rights
-(exactly like HWiNFO / LibreHardwareMonitor themselves). Without elevation the
-agent still runs and everything else works, but those three fields read `0`.
+Try the agent as a regular user first. Some readings (including AMD temperature
+and power) may be missing or zero without the hardware monitor driver, which
+requires elevation. Review the dependencies before granting administrator access.
 
 ## Resource footprint
 
@@ -49,54 +48,50 @@ working set ≈ 30–50 MB. Uses workstation, non-concurrent GC to keep it small
 
 ## Build & run
 
-Requires the .NET 8 SDK (or just the .NET 8 **Desktop** Runtime to run a published build).
+Use Windows and the .NET 8 SDK to build. A published win-x64 build requires the
+.NET 8 **Desktop** Runtime. Close other programs using the display port.
+Auto-discovery opens COM ports and sends a probe. Disconnect devices that may
+react to it before running the agent.
 
-Two `.bat` files do everything — no PowerShell scripts, and the ones needing admin
-self-elevate (double-click → UAC prompt):
+From the repository root, run the following in PowerShell.
 
-1. **`publish.bat`** — *builds* the agent into `dist\CyberVfdAgent.exe`. No admin needed.
-   Run once, and again after any code change.
-2. **`install.bat`** — *enables auto-start*: registers the built exe as a hidden,
-   elevated scheduled task that runs at logon. Self-elevates.
-
-So the usual flow is: `publish.bat`, then `install.bat`. To just run it once without
-auto-start, right-click `dist\CyberVfdAgent.exe` → **Run as administrator**.
-
-```
-publish.bat        :: build dist\CyberVfdAgent.exe
-install.bat        :: (double-click) register hidden elevated auto-start task
-uninstall.bat      :: (double-click) remove the task + stop the agent
+```powershell
+cd pc_agent
+dotnet run -c Release
 ```
 
-Dev run from an **elevated** terminal: `dotnet run -c Release` (starts the tray icon).
-The app is windowless — control it from the tray. `--dump` opens a console for the
-sensor dump.
+The agent appears in the system tray. Choose **Quit** to stop it.
+For a standalone executable run `.\publish.bat` from this same directory,
+then launch `.\dist\CyberVfdAgent.exe`.
 
-## Auto-start at logon (recommended)
+## Optional auto-start at logon
 
-`install.bat` registers a hidden, elevated scheduled task (allowed to run on battery)
-so the agent is always up. Remove it any time with `uninstall.bat`.
+After publishing, `install.bat` generates a local `run-hidden.vbs` with an
+absolute path and registers a hidden, elevated scheduled task at logon.
+It requests administrator privileges and can run on battery. Only use this
+option from a trusted location protected from unauthorized writes. To stop
+the agent and remove the task, run `uninstall.bat` before moving the files.
 
 ## How discovery works
 
 The agent opens each COM port, sends `CVFD?\n`, and keeps the port that replies
-`CVFD1 CyberVFD\n`. This identifies the device without disturbing unrelated serial
-hardware and works no matter which COM number Windows assigns. If the link drops
+`CVFD1 CyberVFD\n`. This identifies the device even if its COM number changes. Opening a port asserts DTR and RTS and
+may reset other devices. Disconnect sensitive serial equipment before first launch. If the link drops
 (device unplugged, PC sleeps), it transparently rescans and reconnects.
 
-## Wire protocol (PC → ESP32)
+## Wire protocol (PC → MCU)
 
 One newline-terminated ASCII frame per update. `.`-decimal, `|`-separated:
 
 ```
-D|HH:mm|DAY dd/MM|temp|freqAvg|freqMax|cpuW|ramUsed|ramTotal|swap|gpu|gpuTemp|vramUsed|vramTotal|netDown|netUp|disk0|disk1|disk1Label|battW|t0,t1,...,t15
+D|HH:mm|DAY dd/MM|temp|freqAvg|freqMax|cpuW|ramUsed|ramTotal|swap|gpu|gpuTemp|gpuW|vramUsed|vramTotal|netDown|netUp|disk0|disk1|disk1Label|battW|t0,t1,...,t15
 ```
 
 - `gpu` and each `tN` thread load are `0..1`; loads/temps are decimals; rates are KB/s.
 - `disk0` is the C: drive's active time (`0..1`), `disk1` the next physical drive's,
   with `disk1Label` its letter (e.g. `D:`). `disk1` is `-1` and the label empty when
   the machine has only one drive.
-- The firmware drops frames with the wrong field count, so agent and firmware must be
+- The firmware drops frames with fewer than 22 fields, so agent and firmware must be
   updated together — a stale agent goes dark rather than showing wrong numbers.
 - Parsed firmware-side in `src/graphics/renderers/vfd_monitor_renderer.h`
   (`applyPacket`); received in `src/serial_ingest.h`.
@@ -104,8 +99,8 @@ D|HH:mm|DAY dd/MM|temp|freqAvg|freqMax|cpuW|ramUsed|ramTotal|swap|gpu|gpuTemp|vr
 Control commands (tray menu → device):
 
 ```
-C|PWR|0|1     device master power (0 = force HV + backlight off)
-C|BL|0|1      LED backlight on/off
+C|PWR|<0 or 1>     device master power (0 = force HV + backlight off)
+C|BL|<0 or 1>      LED backlight on/off
 C|BR|0..255   panel brightness (hardware dimming register)
 ```
 
